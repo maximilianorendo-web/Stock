@@ -819,7 +819,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v93';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v94';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1205,7 +1205,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         var ir = function () {
           var k = S ? libroPorCod(m.cod) : null;
           if (k == null) { toast('Ese libro no está en tu stock'); return; }
-          pestana('buscar'); elegir(k);
+          PEDVOLVER = { mov: true, k: k, y: window.scrollY, max: MFIL.max }; pestana('buscar'); elegir(k);   // al volver, Movimientos queda donde estaba
         };
         t.style.cursor = 'pointer'; t.tabIndex = 0; t.setAttribute('role', 'button');
         t.title = 'Ver la ficha del libro';
@@ -3295,14 +3295,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       e.preventDefault(); return;
     }
     if (enQ) {
-      if (k === 'Escape') { if ($('q').value || hayFiltro() || sel >= 0) limpiarTodo(); else $('q').blur(); e.preventDefault(); }
+      if (k === 'Escape') { if (sel >= 0 && PEDVOLVER && PEDVOLVER.k === sel) { if (pend) toast('Primero confirmá con Ok o dejá el cambio en cero'); else { atras(); actualizarAtras(); } e.preventDefault(); return; } if ($('q').value || hayFiltro() || sel >= 0) limpiarTodo(); else $('q').blur(); e.preventDefault(); }
       return;
     }
     if (k === '/') { enfocarBuscar(); e.preventDefault(); return; }
     if ((k === 'e' || k === 'E') && t !== 'BUTTON') { ueAbrir(); e.preventDefault(); return; }
     if ((k === 'm' || k === 'M') && t !== 'BUTTON') { mpAbrir(''); e.preventDefault(); return; }
     if (k === '?') { toast('↑ ↓ moverse (con un solo libro: ↑ suma, ↓ resta) · / buscar · A autor · E estantes · M mapa · S con stock · H movimientos · Espacio tapa · Enter tapa (consulta) · + − Ok · Esc borra búsqueda y filtros'); e.preventDefault(); return; }
-    if (k === 'Escape') { limpiarTodo(); enfocarBuscar(); e.preventDefault(); return; }       // Esc: borra la búsqueda y los filtros, y queda listo para escribir
+    if (k === 'Escape') { if (sel >= 0 && PEDVOLVER && PEDVOLVER.k === sel) { if (pend) toast('Primero confirmá con Ok o dejá el cambio en cero'); else { atras(); actualizarAtras(); } e.preventDefault(); return; } limpiarTodo(); enfocarBuscar(); e.preventDefault(); return; }       // Esc: borra la búsqueda y los filtros, y queda listo para escribir
     if ((k === 'h' || k === 'H') && sel >= 0) { abrirHist(); e.preventDefault(); return; }
     if (k === 's' || k === 'S') { $('btnCero').click(); e.preventDefault(); return; }   // S: con Stock
     if (t === 'BUTTON') return;                                          // Enter sobre un botón enfocado lo activa él
@@ -3481,7 +3481,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (!$('ediPanel').hidden) { cerrarEdi(); return true; }
     if (!$('vistaPedidos').hidden && PEDABIERTO) { PEDABIERTO = null; pintarPedidos(); return true; }
     if ($('vistaBuscar').hidden) { pestana('buscar'); return true; }
-    if (sel >= 0 && PEDVOLVER && PEDVOLVER.k === sel) { var pv = PEDVOLVER; PEDVOLVER = null; sel = -1; pend = 0; pintarFicha(); pintarResultados(); abrirPedido(pv.id, pv.y); return true; }
+    if (sel >= 0 && PEDVOLVER && PEDVOLVER.k === sel) {
+      var pv = PEDVOLVER; PEDVOLVER = null; sel = -1; pend = 0; pintarFicha(); pintarResultados();
+      if (pv.mov) { MFIL.max = Math.max(MFIL.max, pv.max || 0); pestana('mov'); window.scrollTo({ top: pv.y || 0 }); setTimeout(function () { window.scrollTo({ top: pv.y || 0 }); }, 60); }
+      else abrirPedido(pv.id, pv.y);
+      return true;
+    }
     if (sel >= 0 && res.length !== 1) { sel = -1; pend = 0; pintarFicha(); pintarResultados(); return true; }   // con un solo resultado, la ficha sale sola: se limpia la búsqueda
     if ($('q').value || hayFiltro() || sel >= 0) { $('q').value = ''; limpiarFiltros(); nuevaBusqueda(); return true; }
     return false;
