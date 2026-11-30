@@ -165,6 +165,10 @@ body.consulta #fDep { pointer-events: none; }
 .fila .m { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .fila .d { font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
 .fila .d.cero { color: var(--bad); }
+.pedic { display: flex; gap: 2px; flex: none; }
+.pedic button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.pedic button:hover, .pedic button:focus-visible { background: var(--press); color: inherit; }
+.pedic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .visto { font-size: 11px; color: var(--good); opacity: .85; font-variant-numeric: tabular-nums; }
 .fila .visto { margin-top: 1px; }
 .barras { display: flex; flex-direction: column; gap: 6px; }
@@ -328,6 +332,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
     <button class="btn" id="btnAtras" type="button" aria-label="Volver" title="Volver" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <h1>Stock</h1>
     <div class="estado" id="estado">Sin stock cargado</div>
+    <button class="btn" id="btnSobre" type="button" aria-label="Mandarle un mensaje al administrador" title="Mensaje al administrador" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>
     <button class="btn" id="btnCargar" type="button">Cargar stock.csv</button>
     <input type="file" id="archivo" accept=".csv,text/csv,text/plain,*/*" hidden>
   </div>
@@ -395,7 +400,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <label class="campoc">Cliente<input id="pedCli" type="text" autocomplete="off" placeholder="Nombre del cliente"></label>
       <label class="campoc">Código y cantidad, uno por línea
         <textarea id="pedTxt" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789501293982 2&#10;9788426481955 1"></textarea></label>
-      <label class="campoc">Para (vacío = todos)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
+      <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
       <div id="pedQuien" class="quien" aria-label="Conectados ahora"></div>
       <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button></div>
     </div>
@@ -486,6 +491,14 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <div class="barra">
     <div class="bmodos"><button type="button" id="barMFoto" aria-pressed="true">Fotos</button><button type="button" id="barMBar" aria-pressed="false">Barrido</button></div>
     <span id="barCont">0 fotos</span><button class="btn" id="barCancel" type="button">Cancelar</button><button class="btn pri" id="barListo" type="button">Listo</button>
+  </div>
+</div>
+
+<div id="sobrePanel" class="panel" hidden>
+  <div class="panel-in">
+    <div class="aviso">Mensaje al administrador</div>
+    <label class="campoc">Qué querés decirle<textarea id="sobreTxt" rows="5" maxlength="500" placeholder="Escribí acá…" style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit"></textarea></label>
+    <div class="acciones"><button class="btn pri" id="sobreEnviar" type="button">Enviar</button><button class="btn" id="sobreCerrar" type="button">Cancelar</button></div>
   </div>
 </div>
 
@@ -819,7 +832,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v94';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v97';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1963,18 +1976,37 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     });
     return l.sort(function (a, b) { return b.t - a.t; });
   }
+  function listaPara(t) { var v = {}, r = []; String(t || '').split(/[,;]+/).forEach(function (x) { x = x.trim(); var k = normNombre(x); if (k && !v[k]) { v[k] = 1; r.push(x); } }); return r; }
+  function conmutarPara(t, nombre) {                                    // suma o saca un nombre de «Para» (varios separados por coma)
+    var k = normNombre(nombre), l = listaPara(t), n = l.filter(function (x) { return normNombre(x) !== k; });
+    if (n.length === l.length) n.push(nombre);
+    return n.join(', ');
+  }
+  function mandarMensaje(base, paras) {                                 // un mensaje por usuario; sin nombres = a todos
+    var dest = paras.length ? paras : [''], lote = [];
+    dest.forEach(function (nom) {
+      var id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6) + lote.length;
+      var c = {}; for (var k in base) c[k] = base[k];
+      c.para = normNombre(nom); c.paraNombre = nom;
+      lote.push({ id: id, c: c });
+    });
+    return Promise.all(lote.map(function (o) {
+      return fetch(nubeBase() + '/msgs/' + o.id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o.c) })
+        .then(function (r) { if (!r.ok) throw new Error('http'); MSGV[o.id] = 1; });
+    })).then(function () { guardarMsgV(); var o = lote[0]; o.c.id = o.id; o.c.paraNombre = paras.join(', '); return o.c; });
+  }
   function pintarQuien() {                                              // los nombres conectados ahora, para elegir en «Para»
     var box = $('pedQuien'); if (!box) return;
     box.innerHTML = '';
     var vistos = {}, cuenta = {}, l = conectados(3).filter(function (x) { return x.dev !== CFG.dev; });
     l.forEach(function (x) { var k = normNombre(x.n); cuenta[k] = (cuenta[k] || 0) + 1; });
-    var actual = normNombre($('pedPara').value), hay = 0;
+    var elegidos = {}; listaPara($('pedPara').value).forEach(function (x) { elegidos[normNombre(x)] = 1; }); var hay = 0;
     l.forEach(function (x) {
       var k = normNombre(x.n); if (vistos[k]) return; vistos[k] = 1; hay++;
       var b = document.createElement('button'); b.type = 'button';
       b.textContent = x.n + (cuenta[k] > 1 ? ' ×' + cuenta[k] : '');
-      b.setAttribute('aria-pressed', actual === k ? 'true' : 'false');
-      b.addEventListener('click', function () { $('pedPara').value = actual === k ? '' : x.n; pintarQuien(); });
+      b.setAttribute('aria-pressed', elegidos[k] ? 'true' : 'false');
+      b.addEventListener('click', function () { $('pedPara').value = conmutarPara($('pedPara').value, x.n); pintarQuien(); });
       box.appendChild(b);
     });
     if (!hay) { var t = document.createElement('span'); t.textContent = nubeOn() ? 'No hay nadie más conectado ahora.' : ''; box.appendChild(t); }
@@ -2339,7 +2371,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (!MSGQ.length) { b.hidden = true; return; }
     var m = MSGQ[0];
     $('msgTxt').textContent = m.texto;
-    $('msgDe').textContent = 'MR System' + (m.para ? ' · para ' + (m.paraNombre || m.para) : '');
+    $('msgDe').textContent = m.aAdmin ? '✉ ' + (m.de || 'Un compañero') : 'MR System' + (m.para ? ' · para ' + (m.paraNombre || m.para) : '');
+    $('msgOk').textContent = m.aAdmin ? 'Listo' : 'Sí, señor';
     if (b.hidden) {
       b.hidden = false;
       try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (e) {}
@@ -2357,6 +2390,23 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     MSGQ.shift(); $('msgBox').hidden = true;
     if (vm && vm.pedido && vm.id) { sel = -1; pintarFicha(); abrirPedido(vm.id); }
     mostrarMsg(); });
+  function abrirSobre() { if (!nubeOn()) { toast('Para escribirle al administrador hace falta tener la Nube conectada'); return; } $('sobrePanel').hidden = false; setTimeout(function () { $('sobreTxt').focus(); }, 0); }
+  function cerrarSobre() { $('sobrePanel').hidden = true; }
+  function enviarSobre() {
+    var txt = $('sobreTxt').value.trim().slice(0, 500);
+    if (!txt) { toast('Escribí el mensaje'); return; }
+    var id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6);
+    $('sobreEnviar').disabled = true;
+    fetch(nubeBase() + '/msgs/' + id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ t: Date.now(), texto: txt, para: '@admin', paraNombre: 'Administrador', de: CFG.nombre || '(sin nombre)', aAdmin: 1 }) })
+      .then(function (r) { if (!r.ok) throw new Error('http'); MSGV[id] = 1; guardarMsgV(); $('sobreTxt').value = ''; cerrarSobre(); toast('✓ Mensaje enviado'); })
+      .catch(function () { toast('No se pudo enviar: sin conexión'); })
+      .then(function () { $('sobreEnviar').disabled = false; });
+  }
+  $('btnSobre').addEventListener('click', abrirSobre);
+  $('sobreCerrar').addEventListener('click', cerrarSobre);
+  $('sobreEnviar').addEventListener('click', enviarSobre);
+  $('sobreTxt').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrarSobre(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviarSobre(); } });
   function limpiarItems(lista) {
     var it = [], vistos = {};
     (lista || []).forEach(function (x) {
@@ -2514,7 +2564,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       visibles.slice().reverse().forEach(function (q) {
         var tot = 0, hechos = 0, hej = 0;
         q.items.forEach(function (x) { tot += x[1]; if (q.hechos && q.hechos[x[0]]) { hechos++; hej += x[1]; } });
-        var f = document.createElement('button'); f.type = 'button'; f.className = 'fila';
+        var f = document.createElement('div'); f.className = 'fila'; f.tabIndex = 0; f.setAttribute('role', 'button');
         var t = document.createElement('div'); t.className = 'txt';
         var a = document.createElement('div'); a.className = 't';
         a.textContent = q.ctl ? 'Control · ' + (q.cliente || 'Lista') + ' · ' + q.items.length + (q.items.length === 1 ? ' libro' : ' libros')
@@ -2523,7 +2573,19 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         m.textContent = fechaCorta(q.t) + (q.mio ? ' · enviado' + (q.para ? ' a ' + q.para : '') : q.obs ? ' · para ' + (q.para || '?') + (q.de ? ' · de ' + q.de : '') : q.de ? ' · de ' + q.de : ' · de la PC') + (q.ctl ? ' · controlados ' : ' · separados ') + hechos + ' de ' + q.items.length + (q.obs && q.items.length ? ' (' + Math.round(100 * hechos / q.items.length) + '%)' : '');
         t.appendChild(a); t.appendChild(m); f.appendChild(t);
         var d2 = document.createElement('div'); d2.className = 'd'; d2.textContent = pedCompleto(q) ? '✓' : q.cierre ? 'Cerrado' : ''; f.appendChild(d2);
-        f.addEventListener('click', function () { PEDABIERTO = q.id; pintarPedidos(); window.scrollTo({ top: 0 }); });
+        var ic = document.createElement('div'); ic.className = 'pedic';
+        var icono = function (titulo, svg, fn) {
+          var b = document.createElement('button'); b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.innerHTML = svg;
+          b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
+          b.addEventListener('keydown', function (e) { e.stopPropagation(); });
+          ic.appendChild(b);
+        };
+        if (nivel() === 'admin' && !q.obs) icono('Cambiar el nombre', '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>', function () { renombrarRapido(q); });
+        if (nivel() === 'admin') icono('Borrar el pedido', '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>', function () { borrarPedido(q); });
+        if (ic.children.length) f.appendChild(ic);
+        var abrir = function () { PEDABIERTO = q.id; pintarPedidos(); window.scrollTo({ top: 0 }); };
+        f.addEventListener('click', abrir);
+        f.addEventListener('keydown', function (e) { if (e.target === f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrir(); } });
         caja.appendChild(f);
       });
       c.appendChild(caja);
@@ -2603,17 +2665,49 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }
     if (!p.obs) c.appendChild(cajaReenviar(p, hechos2));
     var del = document.createElement('button'); del.type = 'button'; del.className = 'btn ancho'; del.style.marginTop = '12px'; del.textContent = 'Borrar este pedido';
-    del.addEventListener('click', function () {
-      if (!confirm('¿Borrar este pedido de este teléfono?')) return;
-      PEDIDOS = PEDIDOS.filter(function (x) { return x.id !== p.id; }); PEDBORR[p.id] = 1; guardar('pedborr', PEDBORR); PEDABIERTO = null; guardarPedidos(); pintarPedidos();
-    });
-    c.appendChild(del);
+    del.addEventListener('click', function () { borrarPedido(p); });
+    if (nivel() === 'admin') c.appendChild(del);
   }
   /* ---- reenviar un pedido a otro usuario (todo, o solo lo que falta separar) ---- */
+  var PEDNOM = null;
+  function borrarPedido(p) {
+    if (!confirm('¿Borrar ' + (p.cliente ? '«' + p.cliente + '»' : 'este pedido') + ' de este teléfono?')) return;
+    PEDIDOS = PEDIDOS.filter(function (x) { return x.id !== p.id; }); PEDBORR[p.id] = 1; guardar('pedborr', PEDBORR); if (PEDABIERTO === p.id) PEDABIERTO = null; guardarPedidos(); repintarPed();
+  }
+  function renombrarRapido(p) {
+    var v = prompt('Nombre del pedido', p.cliente || '');
+    if (v === null) return;
+    PEDNOM = { id: p.id, v: v }; renombrarPedido(p);
+  }
+  function renombrarPedido(p) {                                         // el nombre nuevo queda en este teléfono y se sube para que lo vean los demás
+    var v = String(PEDNOM && PEDNOM.v || '').trim().slice(0, 80), ren = Date.now();
+    p.cliente = v; p.ren = ren; guardarPedidos(); PEDNOM = null; repintarPed(); toast('✓ Nombre cambiado');
+    if (nubeOn()) fetch(nubeBase() + '/msgs/' + p.id + '.json', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cliente: v, ren: ren }) }).catch(function () {});
+  }
   function repintarPed() { var y = window.scrollY; pintarPedidos(); window.scrollTo({ top: y }); }
   function cajaReenviar(p, hechos) {
     var caja = document.createElement('div'); caja.className = 'wrap'; caja.style.cssText = 'margin-top:12px;gap:8px';
+    if (PEDNOM && PEDNOM.id === p.id) {
+      var lbn = document.createElement('label'); lbn.className = 'campoc'; lbn.style.width = '100%'; lbn.textContent = 'Nombre del pedido';
+      var inn = document.createElement('input'); inn.type = 'text'; inn.autocomplete = 'off'; inn.maxLength = 80; inn.value = PEDNOM.v;
+      inn.addEventListener('input', function () { PEDNOM.v = inn.value; });
+      inn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); renombrarPedido(p); } });
+      lbn.appendChild(inn); caja.appendChild(lbn);
+      var acn = document.createElement('div'); acn.className = 'acciones';
+      var okn = document.createElement('button'); okn.type = 'button'; okn.className = 'btn pri'; okn.textContent = 'Guardar nombre';
+      okn.addEventListener('click', function () { renombrarPedido(p); });
+      var non = document.createElement('button'); non.type = 'button'; non.className = 'btn'; non.textContent = 'Cancelar';
+      non.addEventListener('click', function () { PEDNOM = null; repintarPed(); });
+      acn.appendChild(okn); acn.appendChild(non); caja.appendChild(acn);
+      setTimeout(function () { try { inn.focus(); inn.select(); } catch (e) {} }, 0);
+      return caja;
+    }
     if (!PEDRE || PEDRE.id !== p.id) {
+      if (!p.obs && nivel() === 'admin') {
+        var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn ancho'; nb.textContent = 'Cambiar el nombre del pedido';
+        nb.addEventListener('click', function () { PEDNOM = { id: p.id, v: p.cliente || '' }; repintarPed(); });
+        caja.appendChild(nb);
+      }
       var rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn ancho'; rb.textContent = 'Reenviar a otro usuario';
       rb.addEventListener('click', function () {
         PEDRE = { id: p.id, para: '', solo: hechos > 0 && hechos < p.items.length };
@@ -2623,15 +2717,15 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }
     var tit = document.createElement('div'); tit.className = 'nota'; tit.style.margin = '0'; tit.textContent = 'Reenviar este pedido a:'; caja.appendChild(tit);
     var q = document.createElement('div'); q.className = 'quien'; q.setAttribute('aria-label', 'Conectados ahora');
-    var vistos = {}, actual = normNombre(PEDRE.para);
+    var vistos = {}, elegidos = {}; listaPara(PEDRE.para).forEach(function (x) { elegidos[normNombre(x)] = 1; });
     conectados(3).filter(function (x) { return x.dev !== CFG.dev; }).forEach(function (x) {
       var k = normNombre(x.n); if (vistos[k]) return; vistos[k] = 1;
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = x.n; b.setAttribute('aria-pressed', actual === k ? 'true' : 'false');
-      b.addEventListener('click', function () { PEDRE.para = actual === k ? '' : x.n; repintarPed(); });
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = x.n; b.setAttribute('aria-pressed', elegidos[k] ? 'true' : 'false');
+      b.addEventListener('click', function () { PEDRE.para = conmutarPara(PEDRE.para, x.n); repintarPed(); });
       q.appendChild(b);
     });
     if (q.children.length) caja.appendChild(q);
-    var lb = document.createElement('label'); lb.className = 'campoc'; lb.textContent = 'Nombre del usuario';
+    var lb = document.createElement('label'); lb.className = 'campoc'; lb.textContent = 'Nombre del usuario (o varios, separados por coma)';
     var inp = document.createElement('input'); inp.type = 'text'; inp.autocomplete = 'off'; inp.placeholder = 'Nombre'; inp.value = PEDRE.para;
     inp.addEventListener('input', function () { PEDRE.para = inp.value; });
     lb.appendChild(inp); caja.appendChild(lb);
@@ -2651,22 +2745,17 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     return caja;
   }
   function reenviarPedido(p, boton) {
-    var para = (PEDRE && PEDRE.para || '').trim();
-    if (!para) { toast('Elegí o escribí a quién reenviarlo'); return; }
-    if (normNombre(para) === normNombre(CFG.nombre)) { toast('Ese sos vos'); return; }
+    var paras = listaPara(PEDRE && PEDRE.para);
+    if (!paras.length) { toast('Elegí o escribí a quién reenviarlo'); return; }
+    if (paras.some(function (x) { return normNombre(x) === normNombre(CFG.nombre); })) { toast('Ese sos vos'); return; }
     var it = p.items.filter(function (x) { return !(PEDRE.solo && p.hechos && p.hechos[x[0]]); }).map(function (x) { return [x[0], x[1]]; });
     if (!it.length) { toast('No hay libros para reenviar'); return; }
     if (!nubeOn()) { toast('Para reenviar hace falta tener la Nube conectada'); return; }
-    var id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6);
-    var cuerpo = { t: Date.now(), cliente: p.cliente || '', texto: (p.cliente ? 'Pedido de ' + p.cliente : 'Pedido') + ' reenviado por ' + (CFG.nombre || 'un compañero') + ': ' + it.length + (it.length === 1 ? ' libro' : ' libros') + '. Aceptá y miralo en Pedidos.',
-      para: normNombre(para), paraNombre: para, pedido: it, de: CFG.nombre || '', ctl: p.ctl ? 1 : 0 };
+    var base = { t: Date.now(), cliente: p.cliente || '', texto: (p.cliente ? 'Pedido de ' + p.cliente : 'Pedido') + ' reenviado por ' + (CFG.nombre || 'un compañero') + ': ' + it.length + (it.length === 1 ? ' libro' : ' libros') + '. Aceptá y miralo en Pedidos.',
+      pedido: it, de: CFG.nombre || '', ctl: p.ctl ? 1 : 0 };
     boton.disabled = true;
-    fetch(nubeBase() + '/msgs/' + id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
-      .then(function (r) { if (!r.ok) throw new Error('http'); })
-      .then(function () {
-        MSGV[id] = 1; guardarMsgV(); cuerpo.id = id; agregarPedido(cuerpo, true);
-        PEDRE = null; toast('✓ Pedido reenviado a ' + para); repintarPed();
-      })
+    mandarMensaje(base, paras)
+      .then(function (c) { agregarPedido(c, true); PEDRE = null; toast('✓ Pedido reenviado a ' + paras.join(', ')); repintarPed(); })
       .catch(function () { toast('No se pudo reenviar: sin conexión'); boton.disabled = false; });
   }
   function enviarPedido() {
@@ -2678,17 +2767,15 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     it = limpiarItems(it);
     if (!it.length) { toast('Escribí código y cantidad, uno por línea'); return; }
     if (!nubeOn()) { toast('Para enviar hace falta tener la Nube conectada'); return; }
-    var para = $('pedPara').value.trim(), id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6);
+    var paras = listaPara($('pedPara').value);
     var cli = $('pedCli').value.trim().slice(0, 80);
-    var cuerpo = { t: Date.now(), cliente: cli, texto: (cli ? 'Pedido de ' + cli : 'Pedido nuevo') + ': ' + it.length + (it.length === 1 ? ' libro' : ' libros') + '. Aceptá y miralo en Pedidos.',
-      para: normNombre(para), paraNombre: para, pedido: it, de: CFG.nombre || '' };
+    var base = { t: Date.now(), cliente: cli, texto: (cli ? 'Pedido de ' + cli : 'Pedido nuevo') + ': ' + it.length + (it.length === 1 ? ' libro' : ' libros') + '. Aceptá y miralo en Pedidos.',
+      pedido: it, de: CFG.nombre || '' };
     $('pedEnviar').disabled = true;
-    fetch(nubeBase() + '/msgs/' + id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
-      .then(function (r) { if (!r.ok) throw new Error('http'); })
-      .then(function () {
-        MSGV[id] = 1; guardarMsgV();
-        cuerpo.id = id; agregarPedido(cuerpo, true);
-        $('pedTxt').value = ''; $('pedCli').value = ''; toast('✓ Pedido enviado a ' + (para || 'todos'));
+    mandarMensaje(base, paras)
+      .then(function (c) {
+        agregarPedido(c, true);
+        $('pedTxt').value = ''; $('pedCli').value = ''; toast('✓ Pedido enviado a ' + (paras.join(', ') || 'todos'));
         pintarPedidos();
       })
       .catch(function () { toast('No se pudo enviar: sin conexión'); })
@@ -2712,10 +2799,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         var m = d[id] || {};
         if (m.pedido && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
         if (m.pedido && (!m.para || m.para === yo)) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
+        if (m.pedido && m.ren) PEDIDOS.forEach(function (q) { if (q.id === id && (m.ren || 0) > (q.ren || 0) && String(m.cliente || '') !== q.cliente) { q.cliente = String(m.cliente || '').slice(0, 80); q.ren = m.ren; guardarPedidos(); if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos(); } });
         if (MSGV[id]) return;
         MSGV[id] = 1;
         if (!MSGINI) return;                        // la primera vez no se muestran los viejos
-        if (m.para && m.para !== yo) return;
+        if (m.aAdmin) { if (nivel() !== 'admin') return; } else if (m.para && m.para !== yo) return;
         if (m.texto) { m.id = id; if (m.pedido) agregarPedido(m, false); MSGQ.push(m); }
       });
       MSGINI = true; guardarMsgV(); mostrarMsg();
@@ -3468,6 +3556,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
 
   /* ---------- botón "atrás" del celular: cierra lo último que abriste en vez de salir de la app ---------- */
   function atras() {                       // true si había algo para cerrar
+    if (!$('sobrePanel').hidden) { cerrarSobre(); return true; }
     if (!$('admPanel').hidden) { cerrarAdmin(); return true; }
     if (!$('histPanel').hidden) { cerrarHist(); return true; }
     if (!$('barPanel').hidden) { cancelarBarrido(); return true; }
@@ -3493,11 +3582,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   }
   /* flechita arriba a la izquierda y deslizar hacia la derecha: en iPhone (app instalada) no hay botón ni gesto de volver */
   function hayAtras() {
-    return !$('admPanel').hidden || !$('histPanel').hidden || !$('fotoPanel').hidden || !$('barPanel').hidden || !$('tapaPanel').hidden || !$('ubPanel').hidden || !$('uePanel').hidden || !$('mpPanel').hidden || !$('revPanel').hidden ||
+    return !$('sobrePanel').hidden || !$('admPanel').hidden || !$('histPanel').hidden || !$('fotoPanel').hidden || !$('barPanel').hidden || !$('tapaPanel').hidden || !$('ubPanel').hidden || !$('uePanel').hidden || !$('mpPanel').hidden || !$('revPanel').hidden ||
       !$('scan').hidden || !$('ediPanel').hidden || (!$('vistaPedidos').hidden && !!PEDABIERTO) || $('vistaBuscar').hidden ||
       sel >= 0 || !!$('q').value || hayFiltro();
   }
-  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; }
+  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; var vs = nivel() === 'admin' || !nubeOn(); if ($('btnSobre').hidden !== vs) $('btnSobre').hidden = vs; }
   $('btnAtras').addEventListener('click', function () { atras(); actualizarAtras(); });
   setInterval(actualizarAtras, 250);
   (function () {
