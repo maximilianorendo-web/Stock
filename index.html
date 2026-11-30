@@ -332,7 +332,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
     <button class="btn" id="btnAtras" type="button" aria-label="Volver" title="Volver" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <h1>Stock</h1>
     <div class="estado" id="estado">Sin stock cargado</div>
-    <button class="btn" id="btnSobre" type="button" aria-label="Mandarle un mensaje al administrador" title="Mensaje al administrador" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>
+    <button class="btn" id="btnSobre" type="button" aria-label="Mandar un mensaje" title="Mandar un mensaje" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>
     <button class="btn" id="btnCargar" type="button">Cargar stock.csv</button>
     <input type="file" id="archivo" accept=".csv,text/csv,text/plain,*/*" hidden>
   </div>
@@ -496,7 +496,11 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
 
 <div id="sobrePanel" class="panel" hidden>
   <div class="panel-in">
-    <div class="aviso">Mensaje al administrador</div>
+    <div class="aviso" id="sobreTit">Mensaje al administrador</div>
+    <div id="sobrePara" hidden>
+      <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="sobreParaTxt" type="text" autocomplete="off" placeholder="Todos"></label>
+      <div class="quien" id="sobreQuien" aria-label="Conectados ahora"></div>
+    </div>
     <label class="campoc">Qué querés decirle<textarea id="sobreTxt" rows="5" maxlength="500" placeholder="Escribí acá…" style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit"></textarea></label>
     <div class="acciones"><button class="btn pri" id="sobreEnviar" type="button">Enviar</button><button class="btn" id="sobreCerrar" type="button">Cancelar</button></div>
   </div>
@@ -832,7 +836,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v97';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v98';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2370,9 +2374,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var b = $('msgBox');
     if (!MSGQ.length) { b.hidden = true; return; }
     var m = MSGQ[0];
-    $('msgTxt').textContent = m.texto;
-    $('msgDe').textContent = m.aAdmin ? '✉ ' + (m.de || 'Un compañero') : 'MR System' + (m.para ? ' · para ' + (m.paraNombre || m.para) : '');
-    $('msgOk').textContent = m.aAdmin ? 'Listo' : 'Sí, señor';
+    $('msgTxt').textContent = (nivel() === 'admin' && m.pedido) ? (m.ctl ? 'Control nuevo' : 'Pedido nuevo') + (m.cliente ? ' «' + m.cliente + '»' : '') + ' para ' + (m.paraNombre || 'todos') + ': ' + (m.pedido || []).length + ((m.pedido || []).length === 1 ? ' libro' : ' libros') : m.texto;
+    $('msgDe').textContent = (m.aAdmin || (m.de && !m.pedido)) ? '✉ ' + (m.de || 'Un compañero') : (nivel() === 'admin' && m.pedido) ? 'MR System' : 'MR System' + (m.para ? ' · para ' + (m.paraNombre || m.para) : '');
+    $('msgOk').textContent = (m.aAdmin || (m.de && !m.pedido) || m.veAdmin) ? 'Listo' : 'Sí, señor';
     if (b.hidden) {
       b.hidden = false;
       try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (e) {}
@@ -2384,24 +2388,47 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   }
   $('msgOk').addEventListener('click', function () {
     var vm = MSGQ[0];
-    if (vm && vm.id && nubeOn()) {
+    if (vm && vm.id && nubeOn() && !vm.veAdmin && !vm.aAdmin) {
       try { fetch(nubeBase() + '/msgs/' + vm.id + '/resp/' + encodeURIComponent(CFG.dev || 'x') + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: CFG.nombre || '(sin nombre)', t: Date.now() }) }).catch(function () {}); } catch (e) {}
     }
     MSGQ.shift(); $('msgBox').hidden = true;
     if (vm && vm.pedido && vm.id) { sel = -1; pintarFicha(); abrirPedido(vm.id); }
     mostrarMsg(); });
-  function abrirSobre() { if (!nubeOn()) { toast('Para escribirle al administrador hace falta tener la Nube conectada'); return; } $('sobrePanel').hidden = false; setTimeout(function () { $('sobreTxt').focus(); }, 0); }
+  function pintarSobreQuien() {
+    var box = $('sobreQuien'); if (!box) return; box.innerHTML = '';
+    var elegidos = {}; listaPara($('sobreParaTxt').value).forEach(function (x) { elegidos[normNombre(x)] = 1; });
+    var vistos = {};
+    conectados(3).filter(function (x) { return x.dev !== CFG.dev; }).forEach(function (x) {
+      var k = normNombre(x.n); if (vistos[k]) return; vistos[k] = 1;
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = x.n; b.setAttribute('aria-pressed', elegidos[k] ? 'true' : 'false');
+      b.addEventListener('click', function () { $('sobreParaTxt').value = conmutarPara($('sobreParaTxt').value, x.n); pintarSobreQuien(); });
+      box.appendChild(b);
+    });
+  }
+  $('sobreParaTxt').addEventListener('input', pintarSobreQuien);
+  function abrirSobre() {
+    if (!nubeOn()) { toast('Para mandar mensajes hace falta tener la Nube conectada'); return; }
+    var adm = nivel() === 'admin';
+    $('sobrePara').hidden = !adm; $('sobreTit').textContent = adm ? 'Mensaje a los usuarios' : 'Mensaje al administrador';
+    if (adm) bajarPresencia().then(pintarSobreQuien);
+    $('sobrePanel').hidden = false; setTimeout(function () { $('sobreTxt').focus(); }, 0); }
   function cerrarSobre() { $('sobrePanel').hidden = true; }
   function enviarSobre() {
     var txt = $('sobreTxt').value.trim().slice(0, 500);
     if (!txt) { toast('Escribí el mensaje'); return; }
-    var id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6);
+    var adm = nivel() === 'admin', paras = adm ? listaPara($('sobreParaTxt').value) : [];
+    if (paras.some(function (x) { return normNombre(x) === normNombre(CFG.nombre); })) { toast('Ese sos vos'); return; }
     $('sobreEnviar').disabled = true;
-    fetch(nubeBase() + '/msgs/' + id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ t: Date.now(), texto: txt, para: '@admin', paraNombre: 'Administrador', de: CFG.nombre || '(sin nombre)', aAdmin: 1 }) })
-      .then(function (r) { if (!r.ok) throw new Error('http'); MSGV[id] = 1; guardarMsgV(); $('sobreTxt').value = ''; cerrarSobre(); toast('✓ Mensaje enviado'); })
-      .catch(function () { toast('No se pudo enviar: sin conexión'); })
-      .then(function () { $('sobreEnviar').disabled = false; });
+    var fin = function () { $('sobreTxt').value = ''; $('sobreParaTxt').value = ''; cerrarSobre(); toast('✓ Mensaje enviado' + (adm ? ' a ' + (paras.join(', ') || 'todos') : '')); };
+    var envio;
+    if (adm) envio = mandarMensaje({ t: Date.now(), texto: txt, de: CFG.nombre || 'Administrador' }, paras);
+    else {
+      var id = Date.now().toString(16) + Math.random().toString(16).slice(2, 6);
+      envio = fetch(nubeBase() + '/msgs/' + id + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: Date.now(), texto: txt, para: '@admin', paraNombre: 'Administrador', de: CFG.nombre || '(sin nombre)', aAdmin: 1 }) })
+        .then(function (r) { if (!r.ok) throw new Error('http'); MSGV[id] = 1; guardarMsgV(); });
+    }
+    envio.then(fin).catch(function () { toast('No se pudo enviar: sin conexión'); }).then(function () { $('sobreEnviar').disabled = false; });
   }
   $('btnSobre').addEventListener('click', abrirSobre);
   $('sobreCerrar').addEventListener('click', cerrarSobre);
@@ -2794,19 +2821,27 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     return fetch(nubeBase() + '/msgs.json').then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (d) {
       d = d || {};
       var ids = Object.keys(d).sort(function (a, b) { return (d[a].t || 0) - (d[b].t || 0); });
-      var yo = normNombre(CFG.nombre);
+      var yo = normNombre(CFG.nombre), adm = nivel() === 'admin';
+      var nuevos = ids.filter(function (id) { return d[id] && d[id].pedido && !PEDBORR[id] && !PEDIDOS.some(function (q) { return q.id === id; }); });
+      var cerr = {};                                // pedidos ya terminados (completos o cerrados): no se vuelven a entregar a nadie
+      return (nuevos.length ? fetch(nubeBase() + '/pedacks.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }) : Promise.resolve({})).then(function (ac) {
+      ac = ac || {};
+      nuevos.forEach(function (id) { var a = ac[id]; if (a && Object.keys(a).some(function (k) { return a[k] && a[k].cerrado; })) cerr[id] = 1; });
       ids.forEach(function (id) {
         var m = d[id] || {};
+        if (cerr[id]) { MSGV[id] = 1; return; }
         if (m.pedido && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
         if (m.pedido && (!m.para || m.para === yo)) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
         if (m.pedido && m.ren) PEDIDOS.forEach(function (q) { if (q.id === id && (m.ren || 0) > (q.ren || 0) && String(m.cliente || '') !== q.cliente) { q.cliente = String(m.cliente || '').slice(0, 80); q.ren = m.ren; guardarPedidos(); if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos(); } });
         if (MSGV[id]) return;
         MSGV[id] = 1;
         if (!MSGINI) return;                        // la primera vez no se muestran los viejos
-        if (m.aAdmin) { if (nivel() !== 'admin') return; } else if (m.para && m.para !== yo) return;
-        if (m.texto) { m.id = id; if (m.pedido) agregarPedido(m, false); MSGQ.push(m); }
+        var esMio = !m.para || m.para === yo, veAdmin = adm && !!m.pedido && !esMio;
+        if (m.aAdmin) { if (!adm) return; } else if (!esMio && !veAdmin) return;
+        if (m.texto) { m.id = id; if (m.pedido && !veAdmin) agregarPedido(m, false); if (veAdmin) m.veAdmin = 1; MSGQ.push(m); }
       });
       MSGINI = true; guardarMsgV(); mostrarMsg();
+      });
     }).then(function () { return bajarHechos(); }).then(bajarCierres).catch(function () {});
   }
   setInterval(bajarMsgs, 12000);
@@ -3586,7 +3621,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       !$('scan').hidden || !$('ediPanel').hidden || (!$('vistaPedidos').hidden && !!PEDABIERTO) || $('vistaBuscar').hidden ||
       sel >= 0 || !!$('q').value || hayFiltro();
   }
-  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; var vs = nivel() === 'admin' || !nubeOn(); if ($('btnSobre').hidden !== vs) $('btnSobre').hidden = vs; }
+  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; var vs = !nubeOn(); if ($('btnSobre').hidden !== vs) $('btnSobre').hidden = vs; }
   $('btnAtras').addEventListener('click', function () { atras(); actualizarAtras(); });
   setInterval(actualizarAtras, 250);
   (function () {
