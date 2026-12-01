@@ -262,6 +262,12 @@ body.consulta #fDep { pointer-events: none; }
 .campoc input { font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 11px 12px; min-height: 48px; }
 .campoc input.pin { -webkit-text-security: disc; text-security: disc; }
 .campoc input:focus { border-color: var(--accent); outline: none; }
+.ubseg { display: flex; align-items: center; gap: 6px; }
+.ubseg input { width: 3.6em; min-height: 54px; padding: 8px 4px; text-align: center; text-transform: uppercase; font: inherit; font-size: 22px; font-weight: 700; letter-spacing: .04em; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 12px; }
+.ubseg input::placeholder { color: var(--muted); opacity: .4; font-weight: 400; }
+.ubseg input:focus { border-color: var(--accent); outline: none; }
+.ubseg .sep { font-size: 24px; font-weight: 700; color: var(--muted); }
+.ubotro { align-self: flex-start; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 13px; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .como { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
 .como summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .como pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--press); padding: 8px; border-radius: 8px; font-size: 12px; }
@@ -541,7 +547,17 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
 <div id="ubPanel" class="panel" hidden>
   <div class="panel-in">
     <div id="ubTit" class="aviso"></div>
-    <label class="campoc">Ubicación<input id="ubIn" type="text" autocomplete="off" maxlength="40" placeholder="Ej.: A-9-2"></label>
+    <div id="ubSegBox" class="campoc">Ubicación
+      <div class="ubseg">
+        <input id="ubA" type="text" maxlength="2" autocomplete="off" autocapitalize="characters" placeholder="1B" aria-label="Depósito y módulo, por ejemplo 1B">
+        <span class="sep">-</span>
+        <input id="ubB" type="text" maxlength="2" inputmode="numeric" autocomplete="off" placeholder="8" aria-label="Número del medio, por ejemplo 8">
+        <span class="sep">-</span>
+        <input id="ubC" type="text" maxlength="2" inputmode="numeric" autocomplete="off" placeholder="3" aria-label="Último número, por ejemplo 3">
+      </div>
+    </div>
+    <label class="campoc" id="ubLibre" hidden>Ubicación<input id="ubIn" type="text" autocomplete="off" maxlength="40" placeholder="Ej.: 1B-9-2"></label>
+    <button class="ubotro" id="ubOtro" type="button">Otro formato</button>
     <div id="ubNota" class="nota"></div>
     <div class="acciones">
       <button class="btn pri" id="ubUno" type="button">Solo este libro</button>
@@ -836,7 +852,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v98';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v99';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1635,6 +1651,59 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40), m = /^(\d)?\s*([A-Za-z])\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})$/.exec(t);
     return m ? (m[1] || '') + m[2].toUpperCase() + '-' + parseInt(m[3], 10) + '-' + parseInt(m[4], 10) : t;
   }
+  var UBMODO = '';                                // '' = ubicación de un libro · 'fija' = «contando en…»
+  function crearSeg(cfg) {                        // ubicación en tres casillas «1B - 8 - 3» (ejemplo en gris); «Otro formato» para nombres que no siguen el esquema
+    var A = $(cfg.a), B = $(cfg.b), C = $(cfg.c), campos = [A, B, C], libre = false, inp = $(cfg.input), ESQ = /^(\d?[A-Z])-(\d{1,2})-(\d{1,2})$/;
+    function juntar() { return (A.value || B.value || C.value) ? A.value + '-' + B.value + '-' + C.value : ''; }
+    function sync() { if (!libre) inp.value = juntar(); }
+    function mostrar(esLibre) { libre = esLibre; $(cfg.box).hidden = esLibre; $(cfg.libre).hidden = !esLibre; $(cfg.otro).textContent = esLibre ? 'Usar el formato 1B-8-3' : 'Otro formato'; }
+    function ir(i) { var c = campos[i]; if (c) { c.focus(); try { c.select(); } catch (e) {} } }
+    function poner(v) {
+      var t = limpiarUb(v), m = ESQ.exec(t);
+      if (!t || m) { A.value = m ? m[1] : ''; B.value = m ? m[2] : ''; C.value = m ? m[3] : ''; mostrar(false); sync(); }
+      else { inp.value = t; mostrar(true); }
+    }
+    function completo() {
+      if (libre) return true;
+      sync();
+      if (!(A.value || B.value || C.value)) return true;
+      if (!/^\d?[A-Z]$/.test(A.value)) { toast('Falta el módulo, por ejemplo 1B'); ir(0); return false; }
+      if (!B.value) { toast('Falta el número del medio'); ir(1); return false; }
+      if (!C.value) { toast('Falta el último número'); ir(2); return false; }
+      return true;
+    }
+    campos.forEach(function (c, i) {
+      c.addEventListener('input', function () {
+        var v = c.value;
+        if (i === 0) {
+          v = v.toUpperCase().replace(/[^0-9A-Z]/g, '');
+          v = /^\d/.test(v) ? v.charAt(0) + v.slice(1).replace(/[^A-Z]/g, '').slice(0, 1) : v.slice(0, 1).replace(/[^A-Z]/g, '');
+        } else v = v.replace(/\D/g, '').slice(0, 2);
+        c.value = v; sync();
+        if ((i === 0 && /^\d[A-Z]$/.test(v)) || (i === 1 && v.length === 2)) ir(i + 1);
+      });
+      c.addEventListener('keydown', function (e) {
+        var k = e.key;
+        if (k === 'Enter' || k === 'Escape') { cfg.tecla(e); return; }
+        if (k === '-' || k === ' ' || k === '.' || k === '/' || k === ',') { e.preventDefault(); if (c.value && i < 2) ir(i + 1); return; }
+        if (k === 'Backspace' && !c.value && i > 0) { e.preventDefault(); var p = campos[i - 1]; p.focus(); try { p.setSelectionRange(p.value.length, p.value.length); } catch (x) {} return; }
+        if (k === 'ArrowRight' && c.selectionEnd === c.value.length && i < 2) { e.preventDefault(); ir(i + 1); }
+        else if (k === 'ArrowLeft' && c.selectionStart === 0 && i > 0) { e.preventDefault(); ir(i - 1); }
+      });
+      c.addEventListener('paste', function (e) {
+        var t = (e.clipboardData && e.clipboardData.getData('text')) || '';
+        if (/^\s*\d?[A-Za-z]\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*$/.test(t)) { e.preventDefault(); poner(t); ir(2); }
+      });
+      c.addEventListener('focus', function () { setTimeout(function () { try { c.select(); } catch (e) {} }, 0); });
+    });
+    $(cfg.otro).addEventListener('click', function () {
+      if (!libre) { sync(); mostrar(true); inp.focus(); return; }
+      var t = limpiarUb(inp.value);
+      if (t && !ESQ.test(t)) { toast('Ese nombre no sigue el esquema 1B-8-3'); return; }
+      poner(t); ir(0);
+    });
+    return { poner: poner, completo: completo, foco: function () { if (libre) { inp.focus(); try { inp.select(); } catch (e) {} } else ir(0); } };
+  }
   function avisoUb(v) {                            // '' si está bien; si no, qué no cuadra con el plano (solo avisa, no impide)
     var m = /^(\d)?([A-Z])-(\d{1,2})-\d{1,2}$/.exec(v || '');
     if (!m) return '';
@@ -1645,20 +1714,39 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (sel < 0 || !S) return;
     if (!puedeContar()) { sinPermiso(); return; }
     var actual = ubicDe(sel), n = normUb(actual);
-    UBSEL = sel; UBMISMAS = [];
+    UBSEL = sel; UBMISMAS = []; UBMODO = ''; $('ubUno').textContent = 'Solo este libro';
     if (n) for (var i = 0; i < S.pos.length; i++) { if (normUb(ubicDe(i)) === n) UBMISMAS.push(i); }
     $('ubTit').textContent = 'Ubicación de “' + S.tit[sel] + '”';
-    $('ubIn').value = actual;
+    UBSEGF.poner(actual);
     var otros = UBMISMAS.length - (UBMISMAS.indexOf(sel) >= 0 ? 1 : 0);
     $('ubNota').textContent = actual ? (UBMISMAS.length + (UBMISMAS.length === 1 ? ' libro está' : ' libros están') + ' en «' + actual + '»' + (otros > 0 ? ' (este y ' + otros + ' más).' : '.')) : 'Este libro todavía no tiene ubicación. Dejarla vacía la borra.';
     var adm = nivel() === 'admin' && UBMISMAS.length > 1;
     $('ubTodos').hidden = !adm; $('ubTodos').textContent = 'Todo el estante (' + UBMISMAS.length + ')';
     $('ubAyuda').textContent = adm ? 'Enter: solo este libro · Ctrl+Enter: renombra todo el estante, los ' + UBMISMAS.length + ' libros · Esc cancela' : 'Enter guarda · Esc cancela';
-    $('ubPanel').hidden = false; $('ubIn').focus(); $('ubIn').select();
+    $('ubPanel').hidden = false; UBSEGF.foco();
   }
-  function cerrarUb() { if (!$('ubPanel').hidden) { $('ubPanel').hidden = true; UBSEL = -1; UBMISMAS = []; } }
+  function abrirUbFija() {                                       // «contando en…»: el mismo panel, con las tres casillas
+    UBMODO = 'fija'; UBSEL = -1; UBMISMAS = [];
+    $('ubTit').textContent = '¿En qué ubicación estás contando?';
+    UBSEGF.poner(UBFIJA);
+    $('ubNota').textContent = 'Se les pone a todos los libros que cuentes. Vacía: se deja de usar.';
+    $('ubTodos').hidden = true; $('ubUno').textContent = 'Usar';
+    $('ubAyuda').textContent = 'Enter usa · Esc cancela';
+    $('ubPanel').hidden = false; UBSEGF.foco();
+  }
+  function guardarUbFija() {
+    if (!UBSEGF.completo()) return;
+    var v = limpiarUb($('ubIn').value);
+    cerrarUb();
+    UBFIJA = v;
+    try { localStorage.setItem('ubFija', UBFIJA); } catch (e) {}
+    pintarBtnUbi(); toast(UBFIJA ? '📍 Contando en: ' + UBFIJA : 'Sin ubicación fija'); pintarResultados();
+  }
+  function cerrarUb() { if (!$('ubPanel').hidden) { $('ubPanel').hidden = true; UBSEL = -1; UBMISMAS = []; UBMODO = ''; } }
   function guardarUbUno() {
+    if (UBMODO === 'fija') { guardarUbFija(); return; }
     var k = UBSEL; if (k < 0) return;
+    if (!UBSEGF.completo()) return;
     var v = limpiarUb($('ubIn').value);
     cerrarUb(); ponerUbic(k, v); if (k === sel) pintarFicha(); if ($('vistaPedidos') && !$('vistaPedidos').hidden && PEDABIERTO) repintarPed(); toast(v ? '📍 ' + v + (avisoUb(v) ? ' · ⚠ ' + avisoUb(v) : '') : 'Ubicación borrada');
   }
@@ -1674,6 +1762,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     guardarUbic(); subirUbic(); pintarFicha(); pintarResultados();
   }
   function guardarUbTodos() {
+    if (!UBSEGF.completo()) return;
     var v = limpiarUb($('ubIn').value), lista = UBMISMAS.slice(), viejo = UBSEL >= 0 ? ubicDe(UBSEL) : '';
     if (!v) { toast('Escribí el nombre nuevo del estante'); return; }
     if (nivel() !== 'admin') { toast('Solo el administrador renombra un estante entero'); return; }
@@ -1684,10 +1773,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   $('ubUno').addEventListener('click', guardarUbUno);
   $('ubTodos').addEventListener('click', guardarUbTodos);
   $('ubCerrar').addEventListener('click', cerrarUb);
-  $('ubIn').addEventListener('keydown', function (e) {
+  function ubTecla(e) {
     if (e.key === 'Enter') { e.preventDefault(); if ((e.ctrlKey || e.metaKey) && !$('ubTodos').hidden) guardarUbTodos(); else guardarUbUno(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrarUb(); }
-  });
+  }
+  $('ubIn').addEventListener('keydown', ubTecla);
+  var UBSEGF = crearSeg({ a: 'ubA', b: 'ubB', c: 'ubC', input: 'ubIn', box: 'ubSegBox', libre: 'ubLibre', otro: 'ubOtro', tecla: ubTecla });
   function ponerUbic(k, v) {
     var key = ubKey(S.cod[k]);
     UBIC[key] = { u: v, t: Date.now(), q: CFG.nombre || '', tit: String(S.tit[k]).trim(), cod: S.cod[k] };
@@ -3213,11 +3304,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   $('btnUbi').addEventListener('click', function () {
     if (!S) { toast('Primero cargá el stock'); return; }
     if (!puedeContar()) { sinPermiso(); return; }
-    var v = prompt('¿En qué ubicación estás contando?\nSe les pone a todos los libros que cuentes.\n(vacío para dejar de usarla)', UBFIJA);
-    if (v === null) return;
-    UBFIJA = v.replace(/\s+/g, ' ').trim().slice(0, 40);
-    try { localStorage.setItem('ubFija', UBFIJA); } catch (e) {}
-    pintarBtnUbi(); toast(UBFIJA ? '📍 Contando en: ' + UBFIJA : 'Sin ubicación fija'); pintarResultados();
+    abrirUbFija();
   });
   pintarBtnUbi();
   $('chipUbiX').addEventListener('click', function () { FILTRO_UBI = ''; FILTRO_UBINOM = ''; nuevaBusqueda(); });
