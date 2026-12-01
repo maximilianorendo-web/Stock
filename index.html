@@ -852,7 +852,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v99';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v100';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1135,6 +1135,18 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (UBFIJA && !rev && norm(ubicDe(k)) !== norm(UBFIJA)) ponerUbic(k, UBFIJA);
     return m;
   }
+  /* control de stock: si abriste el libro desde la lista y le diste Ok (con o sin ajuste), en la lista queda también con el ✓ OK verde */
+  function controlOkAuto(k, m) {
+    var pv = PEDVOLVER; if (!pv || !pv.id) return;
+    var p = PEDIDOS.filter(function (q) { return q.id === pv.id; })[0];
+    if (!p || !p.ctl || p.obs) return;
+    var cod = null;
+    p.items.forEach(function (it) { if (cod === null && libroPorCod(it[0]) === k) cod = it[0]; });
+    if (cod === null || (p.he && p.he[cod])) return;          // si ya lo respondiste (OK o ✗), no se pisa
+    p.he = p.he || {}; p.hm = p.hm || {};
+    p.he[cod] = 'ok'; p.hm[cod] = m.id;                       // tocar OK de nuevo en la lista también deshace este ajuste
+    marcarHecho(p, cod, true);
+  }
   function confirmar() {
     if (sel < 0) return;
     if (!puedeContar()) { sinPermiso(); return; }
@@ -1142,6 +1154,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var m = registrar(sel, pend);
     try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
     toast(pend ? '✓ Dep 1: ' + m.antes + ' → ' + m.ahora : '✓ Contado: Dep 1 ' + m.antes);
+    controlOkAuto(sel, m);
     pend = 0; pintarFicha(); pintarResultados(); contar();
     VINO_CAM = '';
     if (vuelve) abrirScan();                  // leyó con la cámara, dio Ok: sigue con el próximo libro
