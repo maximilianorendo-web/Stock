@@ -558,6 +558,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
     </div>
     <label class="campoc" id="ubLibre" hidden>Ubicación<input id="ubIn" type="text" autocomplete="off" maxlength="40" placeholder="Ej.: 1B-9-2"></label>
     <button class="ubotro" id="ubOtro" type="button">Otro formato</button>
+    <button class="ubotro" id="ubMapa" type="button">🗺 Elegir en el mapa</button>
     <div id="ubNota" class="nota"></div>
     <div class="acciones">
       <button class="btn pri" id="ubUno" type="button">Solo este libro</button>
@@ -852,7 +853,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v100';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v101';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1715,7 +1716,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       if (t && !ESQ.test(t)) { toast('Ese nombre no sigue el esquema 1B-8-3'); return; }
       poner(t); ir(0);
     });
-    return { poner: poner, completo: completo, foco: function () { if (libre) { inp.focus(); try { inp.select(); } catch (e) {} } else ir(0); } };
+    function modulo(id) {                          // «1B-8» → casillas 1 y 2; sigue la del nivel
+      var m = /^(\d?[A-Z])-(\d{1,2})$/.exec(id || ''); if (!m) return false;
+      if (libre) { mostrar(false); }
+      A.value = m[1]; B.value = m[2]; sync(); ir(2); return true;
+    }
+    return { modulo: modulo, poner: poner, completo: completo, foco: function () { if (libre) { inp.focus(); try { inp.select(); } catch (e) {} } else ir(0); } };
   }
   function avisoUb(v) {                            // '' si está bien; si no, qué no cuadra con el plano (solo avisa, no impide)
     var m = /^(\d)?([A-Z])-(\d{1,2})-\d{1,2}$/.exec(v || '');
@@ -1925,7 +1931,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ueAtras(); }
   });
   /* ---------- mapa del depósito ---------- */
-  var MP = { dep: '', res: '' };                                                                      // depósito que se está viendo
+  var MP = { dep: '', res: '', elegir: false };                                                                      // depósito que se está viendo
   var MP_FILAS = { 10: 1, 9: 2, 8: 3, 7: 5, 6: 6, 5: 7, 4: 8, 3: 10, 2: 11, 1: 12 };       // número de módulo -> fila de la grilla
   var MP_COLS = { A: 1, B: 3, C: 4, D: 6, E: 7, F: 9, G: 10 };                              // letra de fila de estantes -> columna
   var MP_MODS = (function () {                                                               // el plano del depósito 1 (los módulos se llaman 1A-9, 1B-10…)
@@ -2040,15 +2046,25 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       v.addEventListener('click', function () { cerrarMp(); ueAbrir('-', true); });
       o.appendChild(v);
     }
+    if (!MP.ayudaTxt) MP.ayudaTxt = $('mpAyuda').textContent; else if (!MP.elegir) $('mpAyuda').textContent = MP.ayudaTxt;
+    if (MP.elegir) { $('mpOtros').hidden = true; $('mpAyuda').hidden = false; $('mpAyuda').textContent = 'Tocá el módulo donde estás: se completan las dos primeras casillas y seguís con el nivel · Esc cierra'; }
     $('mpIr').value = ''; $('mpPanel').hidden = false; enfocarSiTeclado($('mpIr'));
   }
   function mpAbrirModulo(id) {
+    if (MP.elegir) {                                          // viene del panel de ubicación: el módulo tocado llena las dos primeras casillas
+      if (!UBSEGF.modulo(id)) { toast(id + ': ese módulo no se puede elegir, escribilo en «Otro formato»'); return; }
+      cerrarMp(); return;
+    }
     if (!(mpContar().por[id])) { toast(id + ': todavía sin libros ubicados'); return; }
     cerrarMp(); ueAbrir(id, true);
   }
-  function cerrarMp() { $('mpPanel').hidden = true; }
+  function cerrarMp() { $('mpPanel').hidden = true; MP.elegir = false; }
   function mpAtras() { if ($('mpPanel').hidden) return false; cerrarMp(); return true; }
-  $('btnMapa').addEventListener('click', function () { mpAbrir(''); });
+  $('btnMapa').addEventListener('click', function () { MP.elegir = false; mpAbrir(''); });
+  $('ubMapa').addEventListener('click', function () {
+    var a = $('ubA').value, b = $('ubB').value, id = a && b ? a + '-' + parseInt(b, 10) : '';
+    MP.elegir = true; mpAbrir(MP_IDS[id] ? id : '');
+  });
   $('fMapaUb').addEventListener('click', function () {
     var ub = sel >= 0 ? ubicDe(sel) : '', m = ub ? moduloDe(ub) : '';
     if (!m) { toast('Esa ubicación no está en el plano'); return; }
@@ -3544,7 +3560,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   document.addEventListener('keydown', function (e) {       // Enter o espacio con la tapa grande abierta la cierran
     if ((e.key === 'Enter' || e.key === ' ') && !e.defaultPrevented && !$('tapaPanel').hidden && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); cerrarTapa(); }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { cerrarEdi(); cerrarRev(); cerrarTapa(); cerrarFoto(); cerrarAdmin(); cerrarHist(); cerrarUb(); mpAtras(); ueAtras(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { cerrarEdi(); cerrarRev(); cerrarTapa(); cerrarFoto(); cerrarAdmin(); cerrarHist(); if ($('mpPanel').hidden) cerrarUb(); mpAtras(); ueAtras(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && NUBE.listo) { bajar(); subirPendientes(); } });
   window.addEventListener('online', function () { if (nubeOn()) { if (NUBE.listo) { bajar(); subirPendientes(); } else conectar(); } });
 
@@ -3696,8 +3712,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (!$('histPanel').hidden) { cerrarHist(); return true; }
     if (!$('barPanel').hidden) { cancelarBarrido(); return true; }
     if (!$('fotoPanel').hidden) { cerrarFoto(); return true; }
-    if (!$('ubPanel').hidden) { cerrarUb(); return true; }
     if (!$('mpPanel').hidden) { cerrarMp(); return true; }
+    if (!$('ubPanel').hidden) { cerrarUb(); return true; }
     if (!$('uePanel').hidden) { ueAtras(); return true; }
     if (!$('tapaPanel').hidden) { cerrarTapa(); return true; }
     if (!$('revPanel').hidden) { cerrarRev(); return true; }
