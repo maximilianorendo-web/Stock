@@ -290,6 +290,10 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
 #scan .scan-txt b { display: block; font-size: 16px; overflow-wrap: anywhere; }
 #scan .scan-txt span { color: #aab3c8; font-size: 14px; }
 #scan .scan-acc { display: flex; gap: 8px; }
+#scan .scan-ub { display: flex; gap: 8px; align-items: center; }
+#scan .scan-ub #ubAct { flex: 1; text-align: center; font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+#scan .scan-ub button { appearance: none; border: 1px solid #3a4256; background: #262b38; color: #fff; font: inherit; font-weight: 700; min-height: 46px; border-radius: 10px; padding: 0 14px; }
+#scan .scan-ub #ubSig { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #scan .scan-acc #scanMenos, #scan .scan-acc #scanMas { flex: 0 0 56px; font-size: 20px; font-weight: 700; }
 #scan .scan-acc .btn { flex: 1; background: #262b38; color: #fff; border-color: #3a4256; }
 #scan .scan-acc .btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -624,6 +628,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <div class="barra2">
     <div class="modos"><button type="button" id="mCons" aria-pressed="true">Consultar</button><button type="button" id="mCont" aria-pressed="false">Contar</button></div>
     <div class="scan-txt" id="scanTxt" aria-live="polite"></div>
+    <div class="scan-ub" id="scanUb" hidden><button type="button" id="ubPrev" aria-label="Nivel anterior">◀</button><div id="ubAct" aria-live="polite"></div><button type="button" id="ubSig" aria-label="Siguiente nivel">Siguiente ▶</button></div>
     <div class="scan-acc"><button class="btn" id="scanCerrar" type="button">Cerrar</button><button class="btn luz" id="scanLuz" type="button" aria-pressed="false" hidden>Luz</button><button class="btn" id="scanMenos" type="button" hidden aria-label="Restar uno al último">− 1</button><button class="btn" id="scanMas" type="button" hidden aria-label="Sumar uno al último">+ 1</button><button class="btn pri" id="scanFin" type="button" hidden>Terminar</button></div>
   </div>
 </div>
@@ -853,7 +858,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v101';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v102';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -3122,8 +3127,22 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     MODO = m; try { localStorage.setItem('modoScan', m); } catch (e) {}
     $('mCons').setAttribute('aria-pressed', m === 'cons'); $('mCont').setAttribute('aria-pressed', m === 'cont');
     $('scanMenos').hidden = $('scanMas').hidden = $('scanFin').hidden = m !== 'cont';
+    $('scanUb').hidden = m !== 'cont'; pintarUbScan();
     textoScan();
   }
+  /* contando por niveles: «1B-2-1» → Siguiente pasa a «1B-2-2», «1B-2-3»… y cada libro leído queda con el nivel en que estaba */
+  function pintarUbScan() { $('ubAct').textContent = UBFIJA ? '📍 ' + UBFIJA : '📍 sin ubicación'; }
+  function moverNivel(d) {
+    var m = /^(\d?[A-Z])-(\d{1,2})-(\d{1,2})$/.exec(limpiarUb(UBFIJA));
+    if (!m) { pitar(false); toast(UBFIJA ? 'La ubicación «' + UBFIJA + '» no sigue el esquema 1B-2-1' : 'Primero elegí dónde contás con el botón 📍 de la pantalla principal'); return; }
+    var n = parseInt(m[3], 10) + d; if (n < 1) { pitar(false); return; } if (n > 99) n = 99;
+    UBFIJA = m[1] + '-' + parseInt(m[2], 10) + '-' + n;
+    try { localStorage.setItem('ubFija', UBFIJA); } catch (e) {}
+    ULT = ''; pintarUbScan(); pintarBtnUbi(); pitar(true);
+    textoScan('Ahora en ' + UBFIJA);
+  }
+  $('ubSig').addEventListener('click', function () { moverNivel(1); });
+  $('ubPrev').addEventListener('click', function () { moverNivel(-1); });
   function cerrarScan() {
     clearInterval(scanTimer); scanTimer = null;
     if (scanStream) { scanStream.getTracks().forEach(function (t) { t.stop(); }); scanStream = null; }
@@ -3137,7 +3156,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (k == null) { pitar(false); textoScan('No está en el stock: ' + cod, true); return; }
     var c = S.cod[k];
     if (!CONTEO[c]) { CONTEO[c] = { cod: c, tit: S.tit[k], n: 0 }; ORDEN.push(c); }
-    CONTEO[c].n++; ULTLIB = c;
+    CONTEO[c].n++; ULTLIB = c; if (UBFIJA) CONTEO[c].u = UBFIJA;
     guardarConteo(); pitar(true);
     textoScan(S.tit[k] + ' · contados ' + CONTEO[c].n + ' (sistema ' + S.d1[k] + ')');
   }
@@ -3248,15 +3267,25 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var i = document.createElement('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = '0'; i.value = k == null ? '' : String(cantRev(o, k)); i.setAttribute('aria-label', 'Contados de ' + o.tit);
       var d = document.createElement('div'); d.className = 'dif';
       var x = document.createElement('button'); x.type = 'button'; x.className = 'btn chico'; x.textContent = '×'; x.setAttribute('aria-label', 'Sacar del conteo');
+      var u = document.createElement('button'); u.type = 'button'; u.className = 'btn chico'; u.textContent = '📍';
+      var ub = o.u != null ? o.u : UBFIJA; u.hidden = !ub || k == null;
+      u.title = u.ariaLabel = 'Solo guardar la ubicación ' + ub + ', sin confirmar el stock';
+      u.addEventListener('click', function () {
+        if (k == null || !ub) return;
+        if (norm(ubicDe(k)) !== norm(ub)) ponerUbic(k, ub);
+        delete CONTEO[c]; ORDEN = ORDEN.filter(function (y) { return y !== c; }); guardarConteo();
+        toast('📍 ' + ub + ' guardada · el stock no se tocó'); pintarFicha(); pintarResultados();
+        if (!ORDEN.length) cerrarRev(); else pintarRev();
+      });
       function ver() {
         var sis = k == null ? null : S.d1[k], dif = sis == null ? 0 : cantRev(o, k) - sis;
-        m.textContent = k == null ? 'ya no está en tu stock' : 'Sistema: ' + sis + (dif ? '' : ' · coincide') + ' · escaneado ×' + o.n;
+        m.textContent = k == null ? 'ya no está en tu stock' : 'Sistema: ' + sis + (dif ? '' : ' · coincide') + ' · escaneado ×' + o.n + (o.u ? ' · 📍 ' + o.u : '');
         d.textContent = k == null ? '' : dif ? (dif > 0 ? '+' : '−') + Math.abs(dif) : '✓';
         d.className = 'dif ' + (dif > 0 ? 'mas' : dif < 0 ? 'menos' : '');
       }
       i.addEventListener('input', function () { var v = parseInt(i.value, 10); if (!isNaN(v) && v >= 0) { o.ed = Math.min(v, 99999); guardarConteo(); ver(); resumenRev(); } });
       x.addEventListener('click', function () { delete CONTEO[c]; ORDEN = ORDEN.filter(function (y) { return y !== c; }); guardarConteo(); if (!ORDEN.length) cerrarRev(); else pintarRev(); });
-      ver(); f.appendChild(t); f.appendChild(i); f.appendChild(d); f.appendChild(x); l.appendChild(f);
+      ver(); f.appendChild(t); f.appendChild(i); f.appendChild(d); f.appendChild(u); f.appendChild(x); l.appendChild(f);
     });
     resumenRev();
   }
@@ -3272,11 +3301,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (!confRev) { confRev = true; b.textContent = 'Tocá de nuevo para aplicar'; setTimeout(function () { confRev = false; if (!$('revPanel').hidden) resumenRev(); }, 4000); return; }
     confRev = false;
     var cambios = 0, iguales = 0;
+    var ubOrig = UBFIJA;
     ORDEN.slice().forEach(function (c) {
       var k = libroPorCod(c); if (k == null) return;
       var delta = cantRev(CONTEO[c], k) - S.d1[k];
+      UBFIJA = CONTEO[c].u != null ? CONTEO[c].u : ubOrig;          // cada libro queda en el nivel donde lo escaneaste
       registrar(k, delta); if (delta) cambios++; else iguales++;
     });
+    UBFIJA = ubOrig;
     CONTEO = {}; ORDEN = []; ULTLIB = null; guardarConteo(); cerrarRev();
     contar(); pintarFicha(); pintarResultados();
     toast('✓ ' + cambios + ' ajustados · ' + iguales + ' coinciden');
