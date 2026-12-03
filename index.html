@@ -858,7 +858,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v102';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v103';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1138,8 +1138,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (rev) m.rev = rev;
     MOV.push(m); APL[m.id] = 1;
     guardarMov(); subirPendientes();
-    if (UBFIJA && !rev && norm(ubicDe(k)) !== norm(UBFIJA)) ponerUbic(k, UBFIJA);
-    return m;
+    return m;                                                   // la ubicación NO se toca acá: solo CONTAR (aplicarRev) o el botón 📍 la guardan
   }
   /* control de stock: si abriste el libro desde la lista y le diste Ok (con o sin ajuste), en la lista queda también con el ✓ OK verde */
   function controlOkAuto(k, m) {
@@ -3305,10 +3304,10 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     ORDEN.slice().forEach(function (c) {
       var k = libroPorCod(c); if (k == null) return;
       var delta = cantRev(CONTEO[c], k) - S.d1[k];
-      UBFIJA = CONTEO[c].u != null ? CONTEO[c].u : ubOrig;          // cada libro queda en el nivel donde lo escaneaste
+      var ubL = CONTEO[c].u != null ? CONTEO[c].u : ubOrig;         // cada libro queda en el nivel donde lo escaneaste
       registrar(k, delta); if (delta) cambios++; else iguales++;
+      if (ubL && norm(ubicDe(k)) !== norm(ubL)) ponerUbic(k, ubL);
     });
-    UBFIJA = ubOrig;
     CONTEO = {}; ORDEN = []; ULTLIB = null; guardarConteo(); cerrarRev();
     contar(); pintarFicha(); pintarResultados();
     toast('✓ ' + cambios + ' ajustados · ' + iguales + ' coinciden');
