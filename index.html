@@ -858,7 +858,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v103';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v104';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1937,19 +1937,20 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   /* ---------- mapa del depósito ---------- */
   var MP = { dep: '', res: '', elegir: false };                                                                      // depósito que se está viendo
   var MP_FILAS = { 10: 1, 9: 2, 8: 3, 7: 5, 6: 6, 5: 7, 4: 8, 3: 10, 2: 11, 1: 12 };       // número de módulo -> fila de la grilla
-  var MP_COLS = { A: 1, B: 3, C: 4, D: 6, E: 7, F: 9, G: 10 };                              // letra de fila de estantes -> columna
-  var MP_MODS = (function () {                                                               // el plano del depósito 1 (los módulos se llaman 1A-9, 1B-10…)
+  var MP_COLS = { A: 1, B: 3, D: 6, F: 9 };                                                  // letra de estantería -> columna (en B, D y F la columna de al lado es para los pares)
+  var MP_MODS = (function () {                                                               // el plano del depósito 1: A-1…A-9; B, D y F del 1 al 20 (impares a la izquierda, pares a la derecha); los módulos se llaman 1A-9, 1B-20…
     var l = [];
     Object.keys(MP_COLS).forEach(function (L) {
       for (var n = 1; n <= 10; n++) {
         if (L === 'A' && n === 10) continue;
-        var f = MP_FILAS[n]; if (L === 'A' && n >= 4) f = MP_FILAS[n + 1];                 // la fila A está corrida: A-9 queda a la altura de B-10
-        l.push({ id: '1' + L + '-' + n, col: MP_COLS[L], fila: f, v: true });
+        var f = MP_FILAS[n]; if (L === 'A' && n >= 4) f = MP_FILAS[n + 1];                 // la fila A está corrida: A-9 queda a la altura de B-19/B-20
+        if (L === 'A') l.push({ id: '1A-' + n, col: 1, fila: f, v: true });
+        else l.push({ id: '1' + L + '-' + (2 * n - 1), col: MP_COLS[L], fila: f, v: true }, { id: '1' + L + '-' + (2 * n), col: MP_COLS[L] + 1, fila: f, v: true });
       }
     });
     l.push({ id: 'PC', col: 1, fila: 8, v: true });
-    [['L', 1], ['K', 2], ['J', 3], ['I', 4], ['H', 5]].forEach(function (x) {
-      l.push({ id: '1' + x[0] + '-1', col: 1, fila: x[1], lado: true }, { id: '1' + x[0] + '-2', col: 2, fila: x[1], lado: true });
+    [['L', 1, 1], ['J', 2, 3], ['J', 3, 1], ['H', 4, 3], ['H', 5, 1]].forEach(function (x) {      // los de la derecha: L-1|L-2; J-3|J-4 sobre J-1|J-2; H-3|H-4 sobre H-1|H-2
+      l.push({ id: '1' + x[0] + '-' + x[2], col: 1, fila: x[1], lado: true }, { id: '1' + x[0] + '-' + (x[2] + 1), col: 2, fila: x[1], lado: true });
     });
     return l;
   })();
