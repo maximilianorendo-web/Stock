@@ -858,7 +858,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v104';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v105';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1937,8 +1937,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   /* ---------- mapa del depósito ---------- */
   var MP = { dep: '', res: '', elegir: false };                                                                      // depósito que se está viendo
   var MP_FILAS = { 10: 1, 9: 2, 8: 3, 7: 5, 6: 6, 5: 7, 4: 8, 3: 10, 2: 11, 1: 12 };       // número de módulo -> fila de la grilla
-  var MP_COLS = { A: 1, B: 3, D: 6, F: 9 };                                                  // letra de estantería -> columna (en B, D y F la columna de al lado es para los pares)
-  var MP_MODS = (function () {                                                               // el plano del depósito 1: A-1…A-9; B, D y F del 1 al 20 (impares a la izquierda, pares a la derecha); los módulos se llaman 1A-9, 1B-20…
+  var MP_COLS = { A: 1, B: 3, C: 6, D: 9 };                                                  // letra de estantería -> columna (en B, C y D la columna de al lado es para los pares)
+  var MP_MODS = (function () {                                                               // el plano del depósito 1: A-1…A-9; B, C y D del 1 al 20 (impares a la izquierda, pares a la derecha); los módulos se llaman 1A-9, 1B-20…
     var l = [];
     Object.keys(MP_COLS).forEach(function (L) {
       for (var n = 1; n <= 10; n++) {
@@ -1949,7 +1949,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       }
     });
     l.push({ id: 'PC', col: 1, fila: 8, v: true });
-    [['L', 1, 1], ['J', 2, 3], ['J', 3, 1], ['H', 4, 3], ['H', 5, 1]].forEach(function (x) {      // los de la derecha: L-1|L-2; J-3|J-4 sobre J-1|J-2; H-3|H-4 sobre H-1|H-2
+    [['G', 1, 1], ['F', 2, 3], ['F', 3, 1], ['E', 4, 3], ['E', 5, 1]].forEach(function (x) {      // los de la derecha: G-1|G-2; F-3|F-4 sobre F-1|F-2; E-3|E-4 sobre E-1|E-2
       l.push({ id: '1' + x[0] + '-' + x[2], col: 1, fila: x[1], lado: true }, { id: '1' + x[0] + '-' + (x[2] + 1), col: 2, fila: x[1], lado: true });
     });
     return l;
