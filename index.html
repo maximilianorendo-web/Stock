@@ -859,7 +859,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v112';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v113';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2694,6 +2694,24 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     return true;
   }
   function fechaCorta(t) { return new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  /* orden de recorrido: depósito → estantería (A, B, C…) → módulo → nivel. Sin ubicación al final, en el orden original. */
+  function claveRuta(u) {
+    u = String(u || '').trim();
+    if (!u) return [9, 0, '', 0, 0, ''];
+    var m = /^(\d)?\s*([A-Za-z])\s*-\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?$/.exec(u);
+    if (m) return [0, +(m[1] || 1), m[2].toUpperCase(), +m[3], m[4] ? +m[4] : 0, ''];
+    if (/^PC$/i.test(u)) return [0, 1, 'A', 99, 0, ''];                      // PC: pegado a la A
+    return [5, 0, '', 0, 0, u.toLowerCase()];                                // nombres libres: después de las estanterías
+  }
+  function porRuta(items) {
+    var ks = {}, pos = {};
+    items.forEach(function (it, i) { var k = S ? libroPorCod(it[0]) : null; ks[i] = claveRuta(k != null ? ubicDe(k) : ''); pos[i] = i; });
+    return items.map(function (it, i) { return i; }).sort(function (a, b) {
+      var x = ks[a], y = ks[b];
+      for (var j = 0; j < x.length; j++) { if (x[j] < y[j]) return -1; if (x[j] > y[j]) return 1; }
+      return a - b;
+    }).map(function (i) { return items[i]; });
+  }
   function pintarPedidos() {
     var c = $('pedCont'); c.innerHTML = '';
     $('pedNuevo').hidden = !puedePedir() || !!PEDABIERTO;
@@ -2758,7 +2776,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     tb2.appendChild(sub);
     cab.appendChild(bt); cab.appendChild(tb2); c.appendChild(cab);
     var lista = document.createElement('div'); lista.className = 'lista';
-    p.items.forEach(function (it) {
+    (p.ctl ? p.items : porRuta(p.items)).forEach(function (it) {                   // los pedidos van por recorrido del depósito; los controles, en su orden
       var k = S ? libroPorCod(it[0]) : null, ok = !!(p.hechos && p.hechos[it[0]]);
       var f = document.createElement('div'); f.className = 'fila ped' + (p.ctl ? (ok ? ' resp' : '') : (ok ? ' hecho' : '')) + (k == null ? ' nohay' : '');
       var ck = document.createElement('button'); ck.type = 'button'; ck.className = 'chk'; ck.setAttribute('role', 'checkbox');
