@@ -273,6 +273,7 @@ body.consulta #fDep { pointer-events: none; }
 .como pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--press); padding: 8px; border-radius: 8px; font-size: 12px; }
 .panel { position: fixed; inset: 0; z-index: 25; background: var(--bg); overflow-y: auto;
   padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+#tapaPanel { z-index: 26; }                                     /* la tapa queda por encima de la revisión del conteo */
 .panel-in { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .panel .buscador input { padding-right: 14px; }
 .btn.icono.oyendo { background: var(--bad); border-color: var(--bad); color: #fff; animation: late 1s ease-in-out infinite; }
@@ -858,7 +859,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v105';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v107';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1501,9 +1502,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }).then(function () { tapaCarga = null; }, function () { tapaCarga = null; });
     return tapaCarga;
   }
-  function abrirTapa() {
-    if (sel < 0 || !S) return;
-    var k = sel;
+  function abrirTapa(kk) {                                       // sin argumento: el libro elegido; con un número: ese libro (la lista de revisión)
+    var k = typeof kk === 'number' ? kk : sel;
+    if (k == null || k < 0 || !S) return;
     tapaSel = k;
     $('tapaTit').textContent = S.tit[k];
     var img = $('tapaImg'), msg = $('tapaMsg');
@@ -3264,6 +3265,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var t = document.createElement('div'); t.className = 'txt';
       var a = document.createElement('div'); a.className = 't'; a.textContent = o.tit;
       var m = document.createElement('div'); m.className = 'm'; t.appendChild(a); t.appendChild(m);
+      if (k != null) { t.style.cursor = 'pointer'; t.addEventListener('click', function () { abrirTapa(k); }); }       // tocar el título abre la tapa
       var i = document.createElement('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = '0'; i.value = k == null ? '' : String(cantRev(o, k)); i.setAttribute('aria-label', 'Contados de ' + o.tit);
       var d = document.createElement('div'); d.className = 'dif';
       var x = document.createElement('button'); x.type = 'button'; x.className = 'btn chico'; x.textContent = '×'; x.setAttribute('aria-label', 'Sacar del conteo');
@@ -3793,9 +3795,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var armarEscalon = function () { try { var n = (history.state && history.state.stock) || 0; if (n < ESC_MAX) history.pushState({ stock: n + 1 }, ''); } catch (e) {} };
     ['touchend', 'keydown', 'click'].forEach(function (ev) { document.addEventListener(ev, armarEscalon, true); });
     armarEscalon();
+    var ATRAS_T = [];                                                         // "atrás" nunca cierra la app de golpe: solo sale con 3 toques seguidos y rápidos
     window.addEventListener('popstate', function () {
-      if (atras()) { armarEscalon(); }                                       // volvió a la base: se vuelve a armar el escalón (y si no se pudo, en el próximo toque)
-      else { history.back(); }                                        // no queda nada abierto: ahora sí sale
+      if (atras()) { ATRAS_T = []; armarEscalon(); return; }                  // cerró algo: se vuelve a armar el escalón (y si no se pudo, en el próximo toque)
+      var ahora = Date.now();
+      ATRAS_T = ATRAS_T.filter(function (t) { return ahora - t < 1500; }); ATRAS_T.push(ahora);
+      if (ATRAS_T.length >= 3) { ATRAS_T = []; var n = (history.state && history.state.stock) || 0; history.go(-(n + 1)); return; }
+      armarEscalon();
+      toast('Para salir de la app: atrás 3 veces seguidas');
     });
   } catch (e) {}
 
