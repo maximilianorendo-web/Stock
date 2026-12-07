@@ -859,7 +859,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v111';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v112';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -3791,19 +3791,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     /* El escalón de historial hay que crearlo con un toque o una tecla del usuario: si no, Chrome lo salta al apretar "atrás" y se sale de la app.
        Por eso se arma en el primer gesto y se vuelve a armar en el siguiente si "atrás" lo consumió. */
     history.replaceState({ stock: 0 }, '');
-    var DBGL = [], dbgBox = null;                                             // TEMPORAL: registro en pantalla para ver qué hace "atrás" en el Xiaomi
-    var dbg = function (t) {
-      try {
-        DBGL.push(t); if (DBGL.length > 8) DBGL.shift();
-        if (!dbgBox) { dbgBox = document.createElement('div'); dbgBox.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:999;background:rgba(0,0,0,.78);color:#8f8;font:11px/1.25 monospace;padding:3px 6px;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(dbgBox); }
-        dbgBox.textContent = DBGL.join('\n');
-      } catch (e) {}
-    };
+    var dbg = function () {};                                                 // (el registro de diagnóstico ya no se muestra)
     var ESC_MAX = 8;                                                          // escalones de reserva: "atrás" puede cerrar varias capas seguidas (estante → mapa → principal) sin que haya un toque en el medio
     var armarEscalon = function () { try { var n = (history.state && history.state.stock) || 0; if (n < ESC_MAX) { history.pushState({ stock: n + 1 }, ''); dbg('push → ' + (n + 1) + ' · len ' + history.length); } } catch (e) {} };
     ['touchend', 'keydown', 'click'].forEach(function (ev) { document.addEventListener(ev, armarEscalon, true); });
     armarEscalon();
-    var ATRAS_T = [];                                                         // "atrás" nunca cierra la app de golpe: solo sale con 3 toques seguidos y rápidos
+    var ATRAS_T = [];                                                         // "atrás" nunca cierra la app de golpe: solo sale con 2 toques seguidos y rápidos
     window.addEventListener('popstate', function () {
       var DBG = 'reserva ' + ((history.state && history.state.stock) || 0) + ' · historial ' + history.length;      // TEMPORAL: para ver qué pasa en el Xiaomi
       dbg('POP → ' + DBG + ' · cierra algo: ' + hayAtras());
@@ -3811,9 +3804,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       if (atras()) { ATRAS_T = []; if (RES < 1) armarEscalon(); return; }                  // cerró algo: se vuelve a armar el escalón (y si no se pudo, en el próximo toque)
       var ahora = Date.now();
       ATRAS_T = ATRAS_T.filter(function (t) { return ahora - t < 1500; }); ATRAS_T.push(ahora);
-      if (ATRAS_T.length >= 3) { ATRAS_T = []; var n = (history.state && history.state.stock) || 0; history.go(-(n + 1)); return; }
+      if (ATRAS_T.length >= 2) { ATRAS_T = []; var n = (history.state && history.state.stock) || 0; history.go(-(n + 1)); return; }
       if (RES < 1) armarEscalon();
-      toast('Para salir de la app: atrás 3 veces seguidas');
+      toast('Para salir de la app: atrás otra vez, rápido');
     });
   } catch (e) {}
 
