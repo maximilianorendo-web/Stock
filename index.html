@@ -321,6 +321,15 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
 .mapa .mod.sel { background: #d92d20; border-color: #b42318; color: #fff; }
 .mapa .mod.sel small, .mapa .mod.sel.on small, .mapa .mod.sel b { color: #fff; }
 .mapa .mod.on small { color: var(--accent); font-weight: 700; }
+.mapa .mod.tocado { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 2; }
+.pedmapa { margin: 4px 0 12px; }
+.pedmapa .mapa:not(.z2) { grid-template-rows: repeat(3, 38px) 10px repeat(4, 38px) 10px repeat(3, 38px); }
+.pedmapa .tg { width: 100%; text-align: left; }
+.pedmapa .det { margin-top: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.pedmapa .det .cab { padding: 8px 12px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.pedmapa .det .lib { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.pedmapa .det .lib:first-of-type { border-top: 0; }
+.pedmapa .det .lib.hecho .t { text-decoration: line-through; color: var(--muted); }
 .mapa .mod:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 2; }
 .mapa .bloque { display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--ink); color: var(--muted); font-weight: 800; letter-spacing: 2px; font-size: 13px;
   background: repeating-linear-gradient(45deg, transparent 0 5px, var(--line) 5px 6px); }
@@ -859,7 +868,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v113';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v114';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2694,6 +2703,110 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     return true;
   }
   function fechaCorta(t) { return new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  /* ---------- mapa dentro del pedido: en rojo los módulos con libros por buscar; tocar uno muestra esos libros ---------- */
+  var PEDMAP = { abierto: true, id: '', mod: '', dep: '' };
+  try { if (localStorage.getItem('mrs_pedmapa') === '0') PEDMAP.abierto = false; } catch (e) {}
+  function mpDibujar(mapa, dep, info, alTocar) {                 // info[id] = {pend, hechos, libros}: pend > 0 va en rojo; solo hechos, en azul con ✓
+    mapa.innerHTML = ''; mapa.className = 'mapa';
+    function boton(id) {
+      var d = info[id], b = document.createElement('button'); b.type = 'button';
+      b.className = 'mod' + (d && d.pend ? ' sel' : d ? ' on' : '') + (id === PEDMAP.mod ? ' tocado' : '');
+      b.setAttribute('aria-label', id + (d ? ': ' + (d.pend ? d.pend + ' por buscar' : 'ya separados') : ': sin libros de este pedido'));
+      b.innerHTML = '<span class="in"><b></b><small></small></span>';
+      b.querySelector('b').textContent = id.replace(/^\d(?=[A-Z])/, ''); b.querySelector('small').textContent = d ? (d.pend || '✓') : '';
+      b.addEventListener('click', function () { alTocar(id); });
+      return b;
+    }
+    if (dep === '1') {
+      var lado = document.createElement('div');
+      lado.style.cssText = 'grid-column:12 / 14;grid-row:5 / 9;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,1fr);margin:0 0 0 6px';
+      mapa.appendChild(lado);
+      MP_MODS.forEach(function (x) {
+        var b = boton(x.id); b.style.gridColumn = x.col; b.style.gridRow = x.fila;
+        if (x.lado) b.style.margin = (x.fila === 2 || x.fila === 4 ? '10px' : '0') + ' 0 0 0';
+        (x.lado ? lado : mapa).appendChild(b);
+      });
+      [['ESCALERA', '1 / 4', '11 / 14'], ['DESPACHO', '9 / 13', '11 / 14']].forEach(function (z) {
+        var e = document.createElement('div'); e.className = 'bloque'; e.textContent = z[0]; e.style.gridRow = z[1]; e.style.gridColumn = z[2]; mapa.appendChild(e);
+      });
+    } else if (dep === '2') {
+      mapa.className = 'mapa z2';
+      MP_MODS2.forEach(function (x) { var b = boton(x.id); b.style.gridColumn = x.col; b.style.gridRow = x.fila + ' / span ' + x.alto; mapa.appendChild(b); });
+      var mu = document.createElement('div'); mu.className = 'bloque'; mu.textContent = 'MUEBLE'; mu.style.cssText = 'grid-column:4;grid-row:73 / span 12;writing-mode:vertical-rl;letter-spacing:3px;font-size:11px';
+      mapa.appendChild(mu);
+    }
+  }
+  function mapaPedido(p) {
+    if (!S) return null;
+    var w = document.createElement('div'); w.className = 'pedmapa';
+    if (PEDMAP.id !== p.id) { PEDMAP.id = p.id; PEDMAP.mod = ''; PEDMAP.dep = ''; }
+    var info = {}, fuera = [], pendDep = { '1': 0, '2': 0 };
+    p.items.forEach(function (it) {
+      var k = libroPorCod(it[0]), ok = !!(p.hechos && p.hechos[it[0]]);
+      var u = k != null ? ubicDe(k) : '', m = u ? moduloDe(u) : '';
+      var r = { it: it, k: k, ok: ok, u: u, cant: parseInt(it[1], 10) || 1 };
+      if (m && MP_IDS[m]) {
+        var o = info[m] || (info[m] = { pend: 0, hechos: 0, libros: [] }); o.libros.push(r);
+        if (ok) o.hechos++; else { o.pend++; var d = depDe(m); pendDep[d] = (pendDep[d] || 0) + 1; }
+      } else fuera.push(r);
+    });
+    var rojos = Object.keys(info).filter(function (id) { return info[id].pend; }).length, fueraPend = fuera.filter(function (r) { return !r.ok; }).length;
+    var tg = document.createElement('button'); tg.type = 'button'; tg.className = 'btn chico tg'; tg.setAttribute('aria-expanded', PEDMAP.abierto ? 'true' : 'false');
+    tg.textContent = (PEDMAP.abierto ? '▾' : '▸') + ' 🗺 Mapa · ' + (rojos ? rojos + (rojos === 1 ? ' módulo por visitar' : ' módulos por visitar') : 'nada por buscar') + (fueraPend ? ' · ' + fueraPend + ' sin lugar en el mapa' : '');
+    tg.addEventListener('click', function () { PEDMAP.abierto = !PEDMAP.abierto; try { localStorage.setItem('mrs_pedmapa', PEDMAP.abierto ? '1' : '0'); } catch (e) {} repintarPed(); });
+    w.appendChild(tg);
+    if (!PEDMAP.abierto) return w;
+    var dep = PEDMAP.dep || (pendDep['1'] || !pendDep['2'] ? '1' : '2');
+    if (pendDep['1'] && pendDep['2']) {                              // hay libros por buscar en los dos depósitos: se elige cuál ver
+      var ch = document.createElement('div'); ch.style.cssText = 'display:flex;gap:6px;margin:8px 0 0';
+      ['1', '2'].forEach(function (d) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'sin'; b.setAttribute('aria-pressed', d === dep ? 'true' : 'false');
+        b.textContent = 'Depósito ' + d + ' · ' + pendDep[d] + ' por buscar';
+        b.addEventListener('click', function () { PEDMAP.dep = d; PEDMAP.mod = ''; repintarPed(); });
+        ch.appendChild(b);
+      });
+      w.appendChild(ch);
+    }
+    var mapa = document.createElement('div'); mapa.style.marginTop = '8px'; w.appendChild(mapa);
+    var det = document.createElement('div');
+    function mostrar() {
+      det.innerHTML = '';
+      var lista = PEDMAP.mod === '*' ? fuera : PEDMAP.mod && info[PEDMAP.mod] ? info[PEDMAP.mod].libros : null;
+      if (!lista) { det.hidden = true; return; }
+      det.hidden = false; det.className = 'det';
+      var cab = document.createElement('div'); cab.className = 'cab';
+      var pend = lista.filter(function (r) { return !r.ok; }).length;
+      cab.textContent = (PEDMAP.mod === '*' ? 'Sin lugar en el mapa' : 'Módulo ' + PEDMAP.mod.replace(/^\d(?=[A-Z])/, '') + (depDe(PEDMAP.mod) === '2' ? ' (depósito 2)' : '')) + ' · ' + pend + (pend === 1 ? ' libro por buscar' : ' libros por buscar') + (pend < lista.length ? ' · ' + (lista.length - pend) + (lista.length - pend === 1 ? ' ya separado' : ' ya separados') : '');
+      det.appendChild(cab);
+      lista.slice().sort(function (a, b) { return (a.ok - b.ok) || cmpRuta(a.u, b.u); }).forEach(function (r) {
+        var f = document.createElement('div'); f.className = 'lib' + (r.ok ? ' hecho' : '');
+        var t = document.createElement('div'); t.className = 'txt';
+        var a = document.createElement('div'); a.className = 't';
+        var bu = document.createElement('span'); bu.className = 'ubp'; bu.textContent = '📍 ' + (r.u || 'sin ubicación'); a.appendChild(bu);
+        var qb = document.createElement('span'); qb.className = 'qb' + (r.cant > 1 ? ' varios' : ''); qb.textContent = '× ' + r.cant; a.appendChild(qb);
+        a.appendChild(document.createTextNode(r.k != null ? S.tit[r.k] : r.it[0]));
+        t.appendChild(a); f.appendChild(t);
+        f.addEventListener('click', function () {
+          if (r.k == null) { toast('Ese libro no está en tu stock'); return; }
+          PEDVOLVER = { id: p.id, k: r.k, y: window.scrollY }; pestana('buscar'); elegir(r.k);
+        });
+        det.appendChild(f);
+      });
+    }
+    function tocar(id) { PEDMAP.mod = PEDMAP.mod === id ? '' : id; mpDibujar(mapa, dep, info, tocar); mostrar(); }
+    mpDibujar(mapa, dep, info, tocar);
+    var nota = document.createElement('div'); nota.className = 'nota'; nota.style.marginTop = '6px';
+    nota.textContent = 'Rojo: módulos con libros por buscar (el número es cuántos) · Azul con ✓: ya separados · Tocá un módulo para ver los libros';
+    w.appendChild(nota);
+    if (fuera.length) {
+      var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'sin'; fb.style.marginTop = '6px';
+      fb.textContent = 'Sin lugar en el mapa · ' + fueraPend + ' por buscar' + (fuera.length > fueraPend ? ' (' + fuera.length + ' en total)' : '');
+      fb.addEventListener('click', function () { tocar('*'); });
+      w.appendChild(fb);
+    }
+    w.appendChild(det); mostrar();
+    return w;
+  }
   /* orden de recorrido: depósito → estantería (A, B, C…) → módulo → nivel. Sin ubicación al final, en el orden original. */
   function claveRuta(u) {
     u = String(u || '').trim();
@@ -2702,6 +2815,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (m) return [0, +(m[1] || 1), m[2].toUpperCase(), +m[3], m[4] ? +m[4] : 0, ''];
     if (/^PC$/i.test(u)) return [0, 1, 'A', 99, 0, ''];                      // PC: pegado a la A
     return [5, 0, '', 0, 0, u.toLowerCase()];                                // nombres libres: después de las estanterías
+  }
+  function cmpRuta(u1, u2) {
+    var x = claveRuta(u1), y = claveRuta(u2);
+    for (var j = 0; j < x.length; j++) { if (x[j] < y[j]) return -1; if (x[j] > y[j]) return 1; }
+    return 0;
   }
   function porRuta(items) {
     var ks = {}, pos = {};
@@ -2775,6 +2893,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       : 'Separados ' + hechos2 + ' de ' + p.items.length + ' libros · ' + hej2 + ' de ' + tot2 + ' ejemplares');
     tb2.appendChild(sub);
     cab.appendChild(bt); cab.appendChild(tb2); c.appendChild(cab);
+    if (!p.ctl) { var mpd = mapaPedido(p); if (mpd) c.appendChild(mpd); }              // el mapa del depósito, con los módulos a visitar en rojo
     var lista = document.createElement('div'); lista.className = 'lista';
     (p.ctl ? p.items : porRuta(p.items)).forEach(function (it) {                   // los pedidos van por recorrido del depósito; los controles, en su orden
       var k = S ? libroPorCod(it[0]) : null, ok = !!(p.hechos && p.hechos[it[0]]);
