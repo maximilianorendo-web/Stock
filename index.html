@@ -868,7 +868,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v114';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v115';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2780,6 +2780,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       det.appendChild(cab);
       lista.slice().sort(function (a, b) { return (a.ok - b.ok) || cmpRuta(a.u, b.u); }).forEach(function (r) {
         var f = document.createElement('div'); f.className = 'lib' + (r.ok ? ' hecho' : '');
+        var ck = document.createElement('button'); ck.type = 'button'; ck.className = 'chk'; ck.setAttribute('role', 'checkbox');       // marcar como separado, sin salir del mapa
+        ck.setAttribute('aria-checked', r.ok); ck.setAttribute('aria-label', 'Separado'); ck.textContent = r.ok ? '✓' : '';
+        if (p.obs) ck.disabled = true;
+        else ck.addEventListener('click', function (e) { e.stopPropagation(); marcarHecho(p, r.it[0], !r.ok); repintarPed(); });
+        f.appendChild(ck);
         var t = document.createElement('div'); t.className = 'txt';
         var a = document.createElement('div'); a.className = 't';
         var bu = document.createElement('span'); bu.className = 'ubp'; bu.textContent = '📍 ' + (r.u || 'sin ubicación'); a.appendChild(bu);
