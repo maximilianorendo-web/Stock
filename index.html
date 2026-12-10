@@ -873,7 +873,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v117';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v118';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2745,8 +2745,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   }
   function difControl(p, it) {                                   // control con diferencias: «Sistema 5 · encontrados 4 · buscar 1» (it[1] = sistema, it[2] = encontrados)
     if (!p.ctl || it[2] == null) return null;
-    var sis = it[1], enc = it[2], d = sis - enc;
-    return { sis: sis, enc: enc, d: d, txt: 'Sistema ' + sis + ' · encontrados ' + enc + ' · ' + (d > 0 ? 'buscar ' + d : d < 0 ? 'sobran ' + (-d) : 'coincide') };
+    var sis = it[1], enc = it[2], d = sis - enc, ap = false;
+    if (d > 0 && p.he && p.he[it[0]] === 'ok' && p.hechos && p.hechos[it[0]]) { ap = true; enc = sis; d = 0; }      // OK sobre un faltante: apareció
+    return { sis: sis, enc: enc, d: d, txt: 'Sistema ' + sis + ' · encontrados ' + enc + ' · ' + (ap ? 'apareció el que faltaba' : d > 0 ? 'buscar ' + d : d < 0 ? 'sobran ' + (-d) : 'coincide') };
   }
   function verEnMapa(p, k) {                                     // abre el mapa del pedido/control con el módulo de ese libro tocado
     var u = ubicDe(k), m = u ? moduloDe(u) : '';
