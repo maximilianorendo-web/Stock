@@ -208,6 +208,10 @@ body.consulta #fDep { pointer-events: none; }
 .estados button[aria-pressed="true"].no { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
 .estados button.ub { margin-left: auto; font-weight: 600; }
 .estados button.mpb { font-weight: 600; }
+.dif { margin-top: 6px; font-weight: 700; font-size: 14px; color: var(--muted); }
+.dif.falta { color: #8a6400; background: #fff3d6; border-radius: 8px; padding: 3px 8px; display: inline-block; }
+:root[data-theme="dark"] .dif.falta { background: #3b3010; color: #f0c85a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dif.falta { background: #3b3010; color: #f0c85a; } }
 .fila.ped.resp { background: var(--panel); }
 :root[data-theme="dark"] .estados button[aria-pressed="true"].mm { background: #3b3010; color: #f0c85a; border-color: #d9a100; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .estados button[aria-pressed="true"].mm { background: #3b3010; color: #f0c85a; border-color: #d9a100; } }
@@ -869,7 +873,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v116';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v117';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2575,9 +2579,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     (lista || []).forEach(function (x) {
       var c = String(x && x[0] || '').trim().toUpperCase();
       if (!/^[0-9]{6,14}X?$/.test(c)) return;
-      var n = Math.max(1, parseInt(x[1], 10) || 1);
-      if (vistos[c] != null) { it[vistos[c]][1] += n; return; }
-      vistos[c] = it.length; it.push([c, n]);
+      var f = x[2] == null || x[2] === '' ? null : Math.max(0, parseInt(x[2], 10) || 0), n = Math.max(f == null ? 1 : 0, parseInt(x[1], 10) || 0) || (f == null ? 1 : 0);   // f: cuántos se encontraron (control con diferencias); n: lo que dice el sistema
+      if (vistos[c] != null) { var o = it[vistos[c]]; o[1] += n; if (f != null) o[2] = (o[2] || 0) + f; return; }
+      vistos[c] = it.length; it.push(f == null ? [c, n] : [c, n, f]);
     });
     return it;
   }
@@ -2618,8 +2622,10 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (nuevo && k != null) {
       if (!puedeContar()) toast('Quedó marcado, pero sin el PIN de conteo no se cambia el stock');
       else {
+        var difc = p.items.filter(function (x) { return x[0] === cod && x[2] != null; }).length > 0;      // control con diferencias: ✗ = «no apareció», no toca el stock (lo resuelve la PC)
+        if (difc && nuevo === 'no') toast('✗ Marcado: no apareció. No se tocó el stock');
         var delta = nuevo === 'no' ? -S.d1[k] : 0;         // ✗ deja el libro en 0; OK confirma la cantidad que figura
-        if (delta < 0 || nuevo === 'ok') {
+        if (!(difc && nuevo === 'no') && (delta < 0 || nuevo === 'ok')) {
           var m = registrar(k, delta); p.hm[cod] = m.id;
           toast(nuevo === 'no' ? (delta ? '✗ Dep 1: ' + m.antes + ' → 0' : '✗ Dep 1 ya estaba en 0') : '✓ Contado: Dep 1 ' + m.antes);
         }
@@ -2737,6 +2743,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       mapa.appendChild(mu);
     }
   }
+  function difControl(p, it) {                                   // control con diferencias: «Sistema 5 · encontrados 4 · buscar 1» (it[1] = sistema, it[2] = encontrados)
+    if (!p.ctl || it[2] == null) return null;
+    var sis = it[1], enc = it[2], d = sis - enc;
+    return { sis: sis, enc: enc, d: d, txt: 'Sistema ' + sis + ' · encontrados ' + enc + ' · ' + (d > 0 ? 'buscar ' + d : d < 0 ? 'sobran ' + (-d) : 'coincide') };
+  }
   function verEnMapa(p, k) {                                     // abre el mapa del pedido/control con el módulo de ese libro tocado
     var u = ubicDe(k), m = u ? moduloDe(u) : '';
     if (!m || !MP_IDS[m]) { toast(u ? 'Esa ubicación no está en el mapa: ' + u : 'Ese libro no tiene ubicación'); return; }
@@ -2804,6 +2815,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         var qb = document.createElement('span'); qb.className = 'qb' + (r.cant > 1 ? ' varios' : ''); qb.textContent = '× ' + r.cant; a.appendChild(qb);
         a.appendChild(document.createTextNode(r.k != null ? S.tit[r.k] : r.it[0]));
         t.appendChild(a); f.appendChild(t);
+        var dc = difControl(p, r.it); if (dc) { var dv = document.createElement('div'); dv.className = 'dif' + (dc.d > 0 ? ' falta' : ''); dv.textContent = dc.txt; t.appendChild(dv); }
         if (p.ctl) {                                                 // en un control: OK / ✗ ahí mismo, sin salir del mapa
           var es = document.createElement('div'); es.className = 'estados'; es.setAttribute('role', 'group'); es.setAttribute('aria-label', 'Resultado del control');
           [['ok', '✓ OK'], ['no', '✗']].forEach(function (par) {
@@ -2941,6 +2953,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var m = document.createElement('div'); m.className = 'm';
       m.textContent = (k != null ? S.cod[k] : it[0]) + (k != null ? ' · ' + [S.aut[k], S.edi[k]].filter(Boolean).join(' · ') : ' · no está en tu stock') + (ok && p.hn && p.hn[it[0]] && normNombre(p.hn[it[0]]) !== normNombre(CFG.nombre) ? (p.ctl ? ' · controló ' : ' · separó ') + p.hn[it[0]] : '');
       t.appendChild(a); t.appendChild(m);
+      var dc2 = difControl(p, it); if (dc2) { var dv2 = document.createElement('div'); dv2.className = 'dif' + (dc2.d > 0 ? ' falta' : ''); dv2.textContent = dc2.txt; t.appendChild(dv2); }
       if (p.ctl) {
         var es = document.createElement('div'); es.className = 'estados'; es.setAttribute('role', 'group'); es.setAttribute('aria-label', 'Resultado del control');
         [['ok', '✓ OK'], ['no', '✗']].forEach(function (par) {
@@ -3074,7 +3087,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var paras = listaPara(PEDRE && PEDRE.para);
     if (!paras.length) { toast('Elegí o escribí a quién reenviarlo'); return; }
     if (paras.some(function (x) { return normNombre(x) === normNombre(CFG.nombre); })) { toast('Ese sos vos'); return; }
-    var it = p.items.filter(function (x) { return !(PEDRE.solo && p.hechos && p.hechos[x[0]]); }).map(function (x) { return [x[0], x[1]]; });
+    var it = p.items.filter(function (x) { return !(PEDRE.solo && p.hechos && p.hechos[x[0]]); }).map(function (x) { return x.length > 2 ? [x[0], x[1], x[2]] : [x[0], x[1]]; });
     if (!it.length) { toast('No hay libros para reenviar'); return; }
     if (!nubeOn()) { toast('Para reenviar hace falta tener la Nube conectada'); return; }
     var base = { t: Date.now(), cliente: p.cliente || '', texto: (p.cliente ? 'Pedido de ' + p.cliente : 'Pedido') + ' reenviado por ' + (CFG.nombre || 'un compañero') + ': ' + it.length + (it.length === 1 ? ' libro' : ' libros') + '. Aceptá y miralo en Pedidos.',
