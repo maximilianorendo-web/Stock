@@ -207,6 +207,7 @@ body.consulta #fDep { pointer-events: none; }
 .estados button[aria-pressed="true"].mm { background: #fff3d6; border-color: #d9a100; color: #8a6400; }
 .estados button[aria-pressed="true"].no { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
 .estados button.ub { margin-left: auto; font-weight: 600; }
+.estados button.mpb { font-weight: 600; }
 .fila.ped.resp { background: var(--panel); }
 :root[data-theme="dark"] .estados button[aria-pressed="true"].mm { background: #3b3010; color: #f0c85a; border-color: #d9a100; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .estados button[aria-pressed="true"].mm { background: #3b3010; color: #f0c85a; border-color: #d9a100; } }
@@ -868,7 +869,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v115';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v116';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2711,7 +2712,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     function boton(id) {
       var d = info[id], b = document.createElement('button'); b.type = 'button';
       b.className = 'mod' + (d && d.pend ? ' sel' : d ? ' on' : '') + (id === PEDMAP.mod ? ' tocado' : '');
-      b.setAttribute('aria-label', id + (d ? ': ' + (d.pend ? d.pend + ' por buscar' : 'ya separados') : ': sin libros de este pedido'));
+      b.setAttribute('aria-label', id + (d ? ': ' + (d.pend ? d.pend + (PEDMAP.ctl ? ' por controlar' : ' por buscar') : PEDMAP.ctl ? 'ya controlados' : 'ya separados') : ': sin libros de este pedido'));
       b.innerHTML = '<span class="in"><b></b><small></small></span>';
       b.querySelector('b').textContent = id.replace(/^\d(?=[A-Z])/, ''); b.querySelector('small').textContent = d ? (d.pend || '✓') : '';
       b.addEventListener('click', function () { alTocar(id); });
@@ -2736,9 +2737,18 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       mapa.appendChild(mu);
     }
   }
+  function verEnMapa(p, k) {                                     // abre el mapa del pedido/control con el módulo de ese libro tocado
+    var u = ubicDe(k), m = u ? moduloDe(u) : '';
+    if (!m || !MP_IDS[m]) { toast(u ? 'Esa ubicación no está en el mapa: ' + u : 'Ese libro no tiene ubicación'); return; }
+    PEDMAP.abierto = true; try { localStorage.setItem('mrs_pedmapa', '1'); } catch (e) {}
+    PEDMAP.id = p.id; PEDMAP.dep = depDe(m); PEDMAP.mod = m;
+    pintarPedidos();
+    var el = document.querySelector('.pedmapa'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 });
+  }
   function mapaPedido(p) {
     if (!S) return null;
     var w = document.createElement('div'); w.className = 'pedmapa';
+    PEDMAP.ctl = !!p.ctl;
     if (PEDMAP.id !== p.id) { PEDMAP.id = p.id; PEDMAP.mod = ''; PEDMAP.dep = ''; }
     var info = {}, fuera = [], pendDep = { '1': 0, '2': 0 };
     p.items.forEach(function (it) {
@@ -2752,7 +2762,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     });
     var rojos = Object.keys(info).filter(function (id) { return info[id].pend; }).length, fueraPend = fuera.filter(function (r) { return !r.ok; }).length;
     var tg = document.createElement('button'); tg.type = 'button'; tg.className = 'btn chico tg'; tg.setAttribute('aria-expanded', PEDMAP.abierto ? 'true' : 'false');
-    tg.textContent = (PEDMAP.abierto ? '▾' : '▸') + ' 🗺 Mapa · ' + (rojos ? rojos + (rojos === 1 ? ' módulo por visitar' : ' módulos por visitar') : 'nada por buscar') + (fueraPend ? ' · ' + fueraPend + ' sin lugar en el mapa' : '');
+    tg.textContent = (PEDMAP.abierto ? '▾' : '▸') + ' 🗺 Mapa · ' + (rojos ? rojos + (rojos === 1 ? ' módulo por visitar' : ' módulos por visitar') : 'nada por ' + (p.ctl ? 'controlar' : 'buscar')) + (fueraPend ? ' · ' + fueraPend + ' sin lugar en el mapa' : '');
     tg.addEventListener('click', function () { PEDMAP.abierto = !PEDMAP.abierto; try { localStorage.setItem('mrs_pedmapa', PEDMAP.abierto ? '1' : '0'); } catch (e) {} repintarPed(); });
     w.appendChild(tg);
     if (!PEDMAP.abierto) return w;
@@ -2761,7 +2771,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var ch = document.createElement('div'); ch.style.cssText = 'display:flex;gap:6px;margin:8px 0 0';
       ['1', '2'].forEach(function (d) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'sin'; b.setAttribute('aria-pressed', d === dep ? 'true' : 'false');
-        b.textContent = 'Depósito ' + d + ' · ' + pendDep[d] + ' por buscar';
+        b.textContent = 'Depósito ' + d + ' · ' + pendDep[d] + ' por ' + (p.ctl ? 'controlar' : 'buscar');
         b.addEventListener('click', function () { PEDMAP.dep = d; PEDMAP.mod = ''; repintarPed(); });
         ch.appendChild(b);
       });
@@ -2776,21 +2786,35 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       det.hidden = false; det.className = 'det';
       var cab = document.createElement('div'); cab.className = 'cab';
       var pend = lista.filter(function (r) { return !r.ok; }).length;
-      cab.textContent = (PEDMAP.mod === '*' ? 'Sin lugar en el mapa' : 'Módulo ' + PEDMAP.mod.replace(/^\d(?=[A-Z])/, '') + (depDe(PEDMAP.mod) === '2' ? ' (depósito 2)' : '')) + ' · ' + pend + (pend === 1 ? ' libro por buscar' : ' libros por buscar') + (pend < lista.length ? ' · ' + (lista.length - pend) + (lista.length - pend === 1 ? ' ya separado' : ' ya separados') : '');
+      cab.textContent = (PEDMAP.mod === '*' ? 'Sin lugar en el mapa' : 'Módulo ' + PEDMAP.mod.replace(/^\d(?=[A-Z])/, '') + (depDe(PEDMAP.mod) === '2' ? ' (depósito 2)' : '')) + ' · ' + pend + (pend === 1 ? ' libro' : ' libros') + ' por ' + (p.ctl ? 'controlar' : 'buscar') + (pend < lista.length ? ' · ' + (lista.length - pend) + (p.ctl ? (lista.length - pend === 1 ? ' ya controlado' : ' ya controlados') : (lista.length - pend === 1 ? ' ya separado' : ' ya separados')) : '');
       det.appendChild(cab);
       lista.slice().sort(function (a, b) { return (a.ok - b.ok) || cmpRuta(a.u, b.u); }).forEach(function (r) {
         var f = document.createElement('div'); f.className = 'lib' + (r.ok ? ' hecho' : '');
-        var ck = document.createElement('button'); ck.type = 'button'; ck.className = 'chk'; ck.setAttribute('role', 'checkbox');       // marcar como separado, sin salir del mapa
-        ck.setAttribute('aria-checked', r.ok); ck.setAttribute('aria-label', 'Separado'); ck.textContent = r.ok ? '✓' : '';
-        if (p.obs) ck.disabled = true;
-        else ck.addEventListener('click', function (e) { e.stopPropagation(); marcarHecho(p, r.it[0], !r.ok); repintarPed(); });
-        f.appendChild(ck);
+        var ck = null;
+        if (!p.ctl) {
+          ck = document.createElement('button'); ck.type = 'button'; ck.className = 'chk'; ck.setAttribute('role', 'checkbox');       // marcar como separado, sin salir del mapa
+          ck.setAttribute('aria-checked', r.ok); ck.setAttribute('aria-label', 'Separado'); ck.textContent = r.ok ? '✓' : '';
+          if (p.obs) ck.disabled = true;
+          else ck.addEventListener('click', function (e) { e.stopPropagation(); marcarHecho(p, r.it[0], !r.ok); repintarPed(); });
+        }
+        if (ck) f.appendChild(ck);
         var t = document.createElement('div'); t.className = 'txt';
         var a = document.createElement('div'); a.className = 't';
         var bu = document.createElement('span'); bu.className = 'ubp'; bu.textContent = '📍 ' + (r.u || 'sin ubicación'); a.appendChild(bu);
         var qb = document.createElement('span'); qb.className = 'qb' + (r.cant > 1 ? ' varios' : ''); qb.textContent = '× ' + r.cant; a.appendChild(qb);
         a.appendChild(document.createTextNode(r.k != null ? S.tit[r.k] : r.it[0]));
         t.appendChild(a); f.appendChild(t);
+        if (p.ctl) {                                                 // en un control: OK / ✗ ahí mismo, sin salir del mapa
+          var es = document.createElement('div'); es.className = 'estados'; es.setAttribute('role', 'group'); es.setAttribute('aria-label', 'Resultado del control');
+          [['ok', '✓ OK'], ['no', '✗']].forEach(function (par) {
+            var b = document.createElement('button'); b.type = 'button'; b.className = par[0]; b.textContent = par[1];
+            b.setAttribute('aria-pressed', (p.he && p.he[r.it[0]] === par[0] && r.ok) ? 'true' : 'false');
+            if (p.obs) b.disabled = true;
+            b.addEventListener('click', function (e) { e.stopPropagation(); if (p.obs) return; marcarEstado(p, r.it[0], par[0]); repintarPed(); });
+            es.appendChild(b);
+          });
+          t.appendChild(es);
+        }
         f.addEventListener('click', function () {
           if (r.k == null) { toast('Ese libro no está en tu stock'); return; }
           PEDVOLVER = { id: p.id, k: r.k, y: window.scrollY }; pestana('buscar'); elegir(r.k);
@@ -2801,11 +2825,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     function tocar(id) { PEDMAP.mod = PEDMAP.mod === id ? '' : id; mpDibujar(mapa, dep, info, tocar); mostrar(); }
     mpDibujar(mapa, dep, info, tocar);
     var nota = document.createElement('div'); nota.className = 'nota'; nota.style.marginTop = '6px';
-    nota.textContent = 'Rojo: módulos con libros por buscar (el número es cuántos) · Azul con ✓: ya separados · Tocá un módulo para ver los libros';
+    nota.textContent = p.ctl ? 'Rojo: módulos con libros por controlar (el número es cuántos) · Azul con ✓: ya controlados · Tocá un módulo para ver los libros'
+      : 'Rojo: módulos con libros por buscar (el número es cuántos) · Azul con ✓: ya separados · Tocá un módulo para ver los libros';
     w.appendChild(nota);
     if (fuera.length) {
       var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'sin'; fb.style.marginTop = '6px';
-      fb.textContent = 'Sin lugar en el mapa · ' + fueraPend + ' por buscar' + (fuera.length > fueraPend ? ' (' + fuera.length + ' en total)' : '');
+      fb.textContent = 'Sin lugar en el mapa · ' + fueraPend + ' por ' + (p.ctl ? 'controlar' : 'buscar') + (fuera.length > fueraPend ? ' (' + fuera.length + ' en total)' : '');
       fb.addEventListener('click', function () { tocar('*'); });
       w.appendChild(fb);
     }
@@ -2898,7 +2923,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       : 'Separados ' + hechos2 + ' de ' + p.items.length + ' libros · ' + hej2 + ' de ' + tot2 + ' ejemplares');
     tb2.appendChild(sub);
     cab.appendChild(bt); cab.appendChild(tb2); c.appendChild(cab);
-    if (!p.ctl) { var mpd = mapaPedido(p); if (mpd) c.appendChild(mpd); }              // el mapa del depósito, con los módulos a visitar en rojo
+    { var mpd = mapaPedido(p); if (mpd) c.appendChild(mpd); }              // el mapa del depósito, con los módulos a visitar en rojo
     var lista = document.createElement('div'); lista.className = 'lista';
     (p.ctl ? p.items : porRuta(p.items)).forEach(function (it) {                   // los pedidos van por recorrido del depósito; los controles, en su orden
       var k = S ? libroPorCod(it[0]) : null, ok = !!(p.hechos && p.hechos[it[0]]);
@@ -2929,6 +2954,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
           var ub = document.createElement('button'); ub.type = 'button'; ub.className = 'ub'; ub.textContent = '📍 ' + (ubp || 'Ubicación');
           ub.addEventListener('click', function (e) { e.stopPropagation(); var previo = sel; sel = k; editarUbic(); sel = previo; });
           es.appendChild(ub);
+        }
+        if (k != null) {                                          // 🗺 salta al mapa de arriba y marca el módulo de este libro
+          var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'mpb'; mb.textContent = '🗺 Mapa'; mb.setAttribute('aria-label', 'Ver en el mapa');
+          if (!(es.querySelector('.ub'))) mb.style.marginLeft = 'auto';
+          mb.addEventListener('click', function (e) { e.stopPropagation(); verEnMapa(p, k); });
+          es.appendChild(mb);
         }
         t.appendChild(es);
       }
