@@ -109,7 +109,7 @@ header .btn { background: transparent; color: var(--hdr-ink); border-color: rgba
 
 #hiLista { max-height: 55vh; overflow-y: auto; }
 #hiLista .mov.des .t, #hiLista .mov.des .m, #hiLista .mov.des .dl { text-decoration: line-through; opacity: .55; }
-body.consulta .tres, body.consulta #btnScan, body.consulta #btnUbi, body.consulta #btnSin { display: none !important; }
+body.consulta .tres, body.consulta #btnUbi, body.consulta #btnSin { display: none !important; }
 body.consulta #fUbic { pointer-events: none; background: transparent; border-color: transparent; }
 body.consulta #fDep { pointer-events: none; }
 .tabs.dos { grid-template-columns: repeat(3, 1fr); }
@@ -631,7 +631,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   </div>
 </div>
 <div id="toast" hidden></div>
-<div id="msgBox" hidden><div id="msgDe">MR System</div><div id="msgTxt"></div><button class="btn" id="msgOk" type="button">Sí, señor</button></div>
+<div id="msgBox" hidden><div id="msgDe">MR System</div><div id="msgTxt"></div><button class="btn" id="msgOk" type="button">Recibido</button></div>
 <div id="ediPanel" class="panel" hidden>
   <div class="panel-in">
     <div class="buscador"><input id="ediQ" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Buscar editorial" aria-label="Buscar editorial"><button class="btn" id="ediCerrar" type="button">Cerrar</button></div>
@@ -873,7 +873,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v118';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v119';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2516,7 +2516,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var m = MSGQ[0];
     $('msgTxt').textContent = (nivel() === 'admin' && m.pedido) ? (m.ctl ? 'Control nuevo' : 'Pedido nuevo') + (m.cliente ? ' «' + m.cliente + '»' : '') + ' para ' + (m.paraNombre || 'todos') + ': ' + (m.pedido || []).length + ((m.pedido || []).length === 1 ? ' libro' : ' libros') : m.texto;
     $('msgDe').textContent = (m.aAdmin || (m.de && !m.pedido)) ? '✉ ' + (m.de || 'Un compañero') : (nivel() === 'admin' && m.pedido) ? 'MR System' : 'MR System' + (m.para ? ' · para ' + (m.paraNombre || m.para) : '');
-    $('msgOk').textContent = (m.aAdmin || (m.de && !m.pedido) || m.veAdmin) ? 'Listo' : 'Sí, señor';
+    $('msgOk').textContent = (m.aAdmin || (m.de && !m.pedido) || m.veAdmin) ? 'Listo' : 'Recibido';
     if (b.hidden) {
       b.hidden = false;
       try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (e) {}
@@ -2547,6 +2547,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   }
   $('sobreParaTxt').addEventListener('input', pintarSobreQuien);
   function abrirSobre() {
+    if (nivel() === 'consulta') { toast('En modo consulta no se mandan mensajes'); return; }
     if (!nubeOn()) { toast('Para mandar mensajes hace falta tener la Nube conectada'); return; }
     var adm = nivel() === 'admin';
     $('sobrePara').hidden = !adm; $('sobreTit').textContent = adm ? 'Mensaje a los usuarios' : 'Mensaje al administrador';
@@ -2690,8 +2691,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   }
   setInterval(function () { if (!document.hidden && $('vistaPedidos') && !$('vistaPedidos').hidden && PEDABIERTO) bajarHechos(); }, 4000);
   function guardarPedidos() { PEDIDOS = PEDIDOS.slice(-150); guardar('pedidos', PEDIDOS); contarPedidos(); }
+  function pedVisible(q) {                           // modo consulta: solo los pedidos que se le mandaron a este usuario
+    if (nivel() === 'admin') return true;
+    if (q.obs) return false;
+    if (nivel() === 'consulta') return !!q.mio || (!!q.para && normNombre(q.para) === normNombre(CFG.nombre));
+    return true;
+  }
   function contarPedidos() {
-    var n = PEDIDOS.filter(function (p) { return !p.mio && !p.obs && !pedCerrado(p); }).length;
+    var n = PEDIDOS.filter(function (p) { return pedVisible(p) && !p.mio && !p.obs && !pedCerrado(p); }).length;
     $('nPed').textContent = n ? '(' + n + ')' : '';
   }
   function pedCompleto(p) { return p.items.length && p.items.every(function (x) { return p.hechos && p.hechos[x[0]]; }); }
@@ -2879,14 +2886,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var p = PEDABIERTO ? PEDIDOS.filter(function (x) { return x.id === PEDABIERTO; })[0] : null;
     if (PEDABIERTO && !p) PEDABIERTO = null;
     if (!p) {
-      if (!PEDIDOS.length) {
+      if (!PEDIDOS.some(pedVisible)) {
         var d = document.createElement('div'); d.className = 'vacio';
         var b = document.createElement('b'); b.textContent = 'Todavía no hay pedidos';
         var sp = document.createElement('span'); sp.textContent = 'Los que manden desde la PC aparecen acá y quedan guardados.';
         d.appendChild(b); d.appendChild(sp); c.appendChild(d); return;
       }
       var caja = document.createElement('div'); caja.className = 'lista';
-      var adm = nivel() === 'admin', visibles = PEDIDOS.filter(function (q) { return adm || !q.obs; });
+      var adm = nivel() === 'admin', visibles = PEDIDOS.filter(pedVisible);
       if (adm) {                                                  // el administrador ve todos los pedidos y cómo avanzan
         var enCurso = visibles.filter(function (q) { return !pedCerrado(q); }).length;
         var rs = document.createElement('div'); rs.className = 'nota'; rs.style.margin = '0 0 8px';
@@ -3144,12 +3151,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         var m = d[id] || {};
         if (cerr[id]) { MSGV[id] = 1; return; }
         if (m.pedido && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
-        if (m.pedido && (!m.para || m.para === yo)) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
+        if (m.pedido && ((!m.para && nivel() !== 'consulta') || m.para === yo)) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
         if (m.pedido && m.ren) PEDIDOS.forEach(function (q) { if (q.id === id && (m.ren || 0) > (q.ren || 0) && String(m.cliente || '') !== q.cliente) { q.cliente = String(m.cliente || '').slice(0, 80); q.ren = m.ren; guardarPedidos(); if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos(); } });
         if (MSGV[id]) return;
         MSGV[id] = 1;
         if (!MSGINI) return;                        // la primera vez no se muestran los viejos
-        var esMio = !m.para || m.para === yo, veAdmin = adm && !!m.pedido && !esMio;
+        var esMio = (!m.para && nivel() !== 'consulta') || m.para === yo, veAdmin = adm && !!m.pedido && !esMio;
         if (m.aAdmin) { if (!adm) return; } else if (!esMio && !veAdmin) return;
         if (m.texto) { m.id = id; if (m.pedido && !veAdmin) agregarPedido(m, false); if (veAdmin) m.veAdmin = 1; MSGQ.push(m); }
       });
@@ -3312,7 +3319,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     el.appendChild(b); el.appendChild(sp);
   }
   function setModo(m) {
-    MODO = m; try { localStorage.setItem('modoScan', m); } catch (e) {}
+    if (!puedeContar()) m = 'cons';
+    MODO = m; if (puedeContar()) { try { localStorage.setItem('modoScan', m); } catch (e) {} }
+    $('mCons').parentNode.hidden = !puedeContar();
     $('mCons').setAttribute('aria-pressed', m === 'cons'); $('mCont').setAttribute('aria-pressed', m === 'cont');
     $('scanMenos').hidden = $('scanMas').hidden = $('scanFin').hidden = m !== 'cont';
     $('scanUb').hidden = m !== 'cont'; pintarUbScan();
@@ -3406,7 +3415,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   });
   function abrirScan() {
     if (!S) { toast('Primero cargá el stock'); return; }
-    if (!puedeContar()) { sinPermiso(); return; }
+    if (!puedeContar()) MODO = 'cons';                              // sin PIN de conteo la cámara solo consulta
     crearDetector(function (det) {
     if (!det) { toast('No pude cargar el lector de códigos (falta zxing.min.js junto a index.html)'); return; }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(function (s) {
@@ -3694,7 +3703,6 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     } catch (e) {}
   }
   $('nConectar').addEventListener('click', function () {
-    flash();
     var u = $('nUrl').value.trim(), c = $('nClave').value.trim(), n = $('nNombre').value.trim();
     if (!/^https?:\/\//i.test(u)) { toast('La dirección tiene que empezar con https://'); return; }
     if (/console\.firebase\.google\.com/i.test(u) || !/(firebaseio\.com|firebasedatabase\.app|127\.0\.0\.1|localhost)/i.test(u)) { toast('Esa es la dirección de la consola. Usá la de la base: termina en firebaseio.com'); return; }
@@ -3795,6 +3803,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   function ponerNivel(n) { CFG.nivel = n; CFG.adm = n === 'admin'; guardarCfg(); aplicarAdmin(); }
   function aplicarAdmin() {
     var n = nivel(), a = n === 'admin';
+    try { actualizarAtras(); contarPedidos(); } catch (e) {}
     document.body.classList.toggle('consulta', n === 'consulta' || n === 'pedidos');
     if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos();
     $('tabMov').hidden = !a; $('nComo').hidden = !a; $('btnFoto').hidden = !a; $('fHist').hidden = !a;
@@ -3886,7 +3895,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var n = 0, t = 0;
     $('estado').addEventListener('click', function () {
       var ahora = Date.now(); n = ahora - t < 1500 ? n + 1 : 1; t = ahora;
-      if (n >= 5) { n = 0; abrirAdmin(); }
+      if (n >= 5) { n = 0; flash(); abrirAdmin(); }
     });
     document.addEventListener('keydown', function (e) { if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); abrirAdmin(); } });
   })();
@@ -3958,7 +3967,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       !$('scan').hidden || !$('ediPanel').hidden || (!$('vistaPedidos').hidden && !!PEDABIERTO) || $('vistaBuscar').hidden ||
       sel >= 0 || !!$('q').value || hayFiltro();
   }
-  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; var vs = !nubeOn(); if ($('btnSobre').hidden !== vs) $('btnSobre').hidden = vs; }
+  function actualizarAtras() { var h = !hayAtras(); if ($('btnAtras').hidden !== h) $('btnAtras').hidden = h; var vs = !nubeOn() || nivel() === 'consulta'; if ($('btnSobre').hidden !== vs) $('btnSobre').hidden = vs; }
   $('btnAtras').addEventListener('click', function () { atras(); actualizarAtras(); });
   setInterval(actualizarAtras, 250);
   (function () {
