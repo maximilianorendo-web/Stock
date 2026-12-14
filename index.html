@@ -424,7 +424,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
     <div id="pedNuevo" class="wrap" style="gap:8px" hidden>
       <label class="campoc">Cliente<input id="pedCli" type="text" autocomplete="off" placeholder="Nombre del cliente"></label>
       <label class="campoc">Código y cantidad, uno por línea
-        <textarea id="pedTxt" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789501293982 2&#10;9788426481955 1"></textarea></label>
+        <textarea id="pedTxt" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789501293982 2&#10;9788426481955 1&#10;o pegá: TÍTULO (#9789501293982) 2 $36.000"></textarea></label>
       <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
       <div id="pedQuien" class="quien" aria-label="Conectados ahora"></div>
       <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button></div>
@@ -873,7 +873,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v120';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v121';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -3108,6 +3108,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   function enviarPedido() {
     var it = [];
     $('pedTxt').value.split('\n').forEach(function (l) {
+      var w = /#\s*(\d{6,14}X?)\b([^\n]*)/i.exec(l);                 // «TÍTULO (#CÓDIGO)  cantidad  $precio»: el código va tras el # y la cantidad es lo que sigue (antes del precio)
+      if (w) { var q = /^[\s;,\t)]*(\d{1,4})(?![\d.,$])/.exec(w[2]); it.push([w[1], q ? Math.max(1, parseInt(q[1], 10)) : 1]); return; }
       var m = /^\s*(\d{6,14}X?)(?:[\s;,\t]+(\d{1,6}))?/i.exec(l);
       if (m) it.push([m[1], m[2] ? parseInt(m[2], 10) : 1]);
     });
