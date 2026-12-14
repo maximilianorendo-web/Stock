@@ -873,7 +873,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v119';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v120';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -3767,7 +3767,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       return;
     }
     if (k === '/') { enfocarBuscar(); e.preventDefault(); return; }
-    if ((k === 'e' || k === 'E') && t !== 'BUTTON') { ueAbrir(); e.preventDefault(); return; }
+    if ((k === 'e' || k === 'E') && t !== 'BUTTON' && nivel() !== 'consulta') { ueAbrir(); e.preventDefault(); return; }
     if ((k === 'm' || k === 'M') && t !== 'BUTTON') { mpAbrir(''); e.preventDefault(); return; }
     if (k === '?') { toast('↑ ↓ moverse (con un solo libro: ↑ suma, ↓ resta) · / buscar · A autor · E estantes · M mapa · S con stock · H movimientos · Espacio tapa · Enter tapa (consulta) · + − Ok · Esc borra búsqueda y filtros'); e.preventDefault(); return; }
     if (k === 'Escape') { if (sel >= 0 && PEDVOLVER && PEDVOLVER.k === sel) { if (pend) toast('Primero confirmá con Ok o dejá el cambio en cero'); else { atras(); actualizarAtras(); } e.preventDefault(); return; } limpiarTodo(); enfocarBuscar(); e.preventDefault(); return; }       // Esc: borra la búsqueda y los filtros, y queda listo para escribir
@@ -3804,6 +3804,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   function aplicarAdmin() {
     var n = nivel(), a = n === 'admin';
     try { actualizarAtras(); contarPedidos(); } catch (e) {}
+    $('btnEstantes').style.display = n === 'consulta' ? 'none' : 'inline-flex';          // en modo consulta no hay estantes, solo el mapa
     document.body.classList.toggle('consulta', n === 'consulta' || n === 'pedidos');
     if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos();
     $('tabMov').hidden = !a; $('nComo').hidden = !a; $('btnFoto').hidden = !a; $('fHist').hidden = !a;
