@@ -428,7 +428,8 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
         <textarea id="pedTxt" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789501293982 2&#10;9788426481955 1&#10;o pegá: TÍTULO (#9789501293982) 2 $36.000"></textarea></label>
       <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
       <div id="pedQuien" class="quien" aria-label="Conectados ahora"></div>
-      <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button></div>
+      <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button>
+        <button class="btn ancho" id="pedNovedad" type="button">Marcar estos libros como NOVEDAD (30 días)</button></div>
     </div>
     <div id="pedCont"></div>
   </section>
@@ -555,9 +556,9 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <div class="nota">PIN de conteo: es el que les das a quienes cuentan. Con ese PIN el teléfono pasa a modo conteo.</div>
       <label class="campoc">PIN de conteo<input id="admPinC" type="text" class="pin" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" maxlength="12"></label>
       <button class="btn" id="admGuardarC" type="button">Guardar PIN de conteo</button>
-      <div class="nota" style="margin-top:10px">PIN de pedidos: con ese PIN el teléfono consulta y además arma y manda pedidos (no cuenta).</div>
-      <label class="campoc">PIN de pedidos<input id="admPinP" type="text" class="pin" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" maxlength="12"></label>
-      <button class="btn" id="admGuardarP" type="button">Guardar PIN de pedidos</button>
+      <div class="nota" style="margin-top:10px">PIN de Modo PC: con ese PIN el teléfono consulta y además arma y manda pedidos y marca novedades (no cuenta).</div>
+      <label class="campoc">PIN de Modo PC<input id="admPinP" type="text" class="pin" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" maxlength="12"></label>
+      <button class="btn" id="admGuardarP" type="button">Guardar PIN de Modo PC</button>
       <div class="nota" style="margin-top:10px">Novedades: pegá una lista de códigos (uno por línea o separados por espacios). Quedan con la etiqueta NOVEDAD durante 30 días y se borra sola.</div>
       <label class="campoc">Códigos<textarea id="admNov" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789504998860&#10;9789877353785"></textarea></label>
       <button class="btn" id="admGuardarN" type="button">Marcar como NOVEDAD (30 días)</button>
@@ -878,7 +879,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v122';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v123';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1687,10 +1688,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       if (S) { pintarResultados(); if (sel >= 0) pintarFicha(); }
     }).catch(function () {});
   }
-  function novedadesAplicar(quitar) {
+  function novedadesAplicar(quitar, origen) {
+    origen = origen || 'admNov';
     if (!S) { toast('Todavía no hay datos cargados'); return; }
     if (!nubeOn()) { toast('Hace falta tener la Nube conectada'); return; }
-    var cods = String($('admNov').value || '').match(/\d{9,14}X?/gi) || [], cuerpo = {}, ok = 0, no = 0, ahora = Date.now();
+    var cods = String($(origen).value || '').match(/\d{9,14}X?/gi) || [], cuerpo = {}, ok = 0, no = 0, ahora = Date.now();
     cods.forEach(function (c) {
       var i = libroPorCod(c), key = i != null ? S.cod[i] : c.toUpperCase();
       if (cuerpo[key] !== undefined) return;
@@ -1700,7 +1702,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     fetch(nubeBase() + '/novedades.json', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }).then(function (r) {
       if (!r.ok) throw new Error('http');
       Object.keys(cuerpo).forEach(function (c) { if (cuerpo[c] === null) delete NOVEDADES[c]; else NOVEDADES[c] = cuerpo[c]; });
-      guardar('novedades', NOVEDADES); $('admNov').value = '';
+      guardar('novedades', NOVEDADES); if (origen === 'admNov') $(origen).value = '';
       toast('✓ ' + ok + (quitar ? ' sin etiqueta' : ' libros marcados como NOVEDAD') + (no ? ' · ' + no + ' no están en el stock' : ''));
       pintarResultados(); if (sel >= 0) pintarFicha();
     }).catch(function () { toast('No se pudo guardar: sin conexión'); });
@@ -2996,6 +2998,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       if (ubp) { var bu = document.createElement('span'); bu.className = 'ubp'; bu.textContent = '📍 ' + ubp; a.appendChild(bu); }     // dónde está, al lado del título
       if (!p.ctl) { var qb = document.createElement('span'); var qn = parseInt(it[1], 10) || 1; qb.className = 'qb' + (qn > 1 ? ' varios' : ''); qb.textContent = '× ' + qn; qb.setAttribute('aria-label', qn + (qn === 1 ? ' ejemplar' : ' ejemplares')); a.appendChild(qb); }   // cuántos ejemplares: grande y amarillo si es más de uno
       a.appendChild(document.createTextNode(k != null ? S.tit[k] : it[0]));
+      if (k != null && esNovedad(k)) { var nov = document.createElement('span'); nov.className = 'novedad'; nov.textContent = 'NOVEDAD'; a.appendChild(nov); }
       var m = document.createElement('div'); m.className = 'm';
       m.textContent = (k != null ? S.cod[k] : it[0]) + (k != null ? ' · ' + [S.aut[k], S.edi[k]].filter(Boolean).join(' · ') : ' · no está en tu stock') + (ok && p.hn && p.hn[it[0]] && normNombre(p.hn[it[0]]) !== normNombre(CFG.nombre) ? (p.ctl ? ' · controló ' : ' · separó ') + p.hn[it[0]] : '');
       t.appendChild(a); t.appendChild(m);
@@ -3875,14 +3878,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var n = nivel();
     $('admPin').value = ''; $('admPinC').value = ''; $('admPinP').value = ''; ADMNUEVO = false;
     $('admOk').textContent = 'Entrar';
-    $('admTit').textContent = n === 'admin' ? 'Sos administrador' : n === 'conteo' ? 'Modo conteo' : n === 'pedidos' ? 'Modo pedidos' : 'Modo consulta';
+    $('admTit').textContent = n === 'admin' ? 'Sos administrador' : n === 'conteo' ? 'Modo conteo' : n === 'pedidos' ? 'Modo PC' : 'Modo consulta';
     $('admSalir').hidden = n === 'consulta';
     $('admL').hidden = n === 'admin'; $('admOk').hidden = n === 'admin';
     $('admCont').hidden = n !== 'admin';
     $('admTxt').textContent = n === 'admin' ? 'Ves todo: Movimientos, fotos de estante y las instrucciones de Firebase.'
       : !nubeOn() ? 'Primero conectá la nube, para poder verificar el PIN.'
       : n === 'conteo' ? 'Podés contar. Con el PIN de administrador pasás a administrador.'
-      : n === 'pedidos' ? 'Consultás el stock y mandás pedidos, pero no contás. Con otro PIN cambiás de modo.' : 'Solo consulta. Escribí un PIN para cambiar de modo.';
+      : n === 'pedidos' ? 'Consultás el stock, mandás pedidos y marcás novedades, pero no contás. Con otro PIN cambiás de modo.' : 'Solo consulta. Escribí un PIN para cambiar de modo.';
     $('admPanel').hidden = false;
     if (n === 'admin') { pintarAdmQuien(); bajarPresencia(); }
     if (n !== 'admin' && nubeOn()) {
@@ -3910,7 +3913,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     Promise.all([hashPin(pin), leerPin('admin'), leerPin('conteo'), leerPin('pedidos')]).then(function (r) {
       if (r[1] && r[1].h === r[0]) { ponerNivel('admin'); cerrarAdmin(); toast('Modo administrador'); }
       else if (r[2] && r[2].h === r[0]) { ponerNivel('conteo'); cerrarAdmin(); toast('Modo conteo'); }
-      else if (r[3] && r[3].h === r[0]) { ponerNivel('pedidos'); cerrarAdmin(); toast('Modo pedidos'); }
+      else if (r[3] && r[3].h === r[0]) { ponerNivel('pedidos'); cerrarAdmin(); toast('Modo PC'); }
       else { $('admPin').value = ''; toast(r[1] ? 'PIN incorrecto' : 'No hay PIN todavía: cerrá y volvé a abrir'); }
     }, function () { toast('Sin conexión: no pude verificar el PIN'); });
   });
@@ -3919,11 +3922,12 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (!/^[0-9]{4,12}$/.test(pin)) { toast('El PIN: de 4 a 12 números'); return; }
     Promise.all([hashPin(pin), leerPin('admin'), leerPin('pedidos')]).then(function (r) {
       if (r[1] && r[1].h === r[0]) { toast('Tiene que ser distinto al de administrador'); return; }
-      if (r[2] && r[2].h === r[0]) { toast('Tiene que ser distinto al de pedidos'); return; }
+      if (r[2] && r[2].h === r[0]) { toast('Tiene que ser distinto al de Modo PC'); return; }
       return ponerPin('conteo', r[0]).then(function () { $('admPinC').value = ''; toast('PIN de conteo guardado'); });
     }).catch(function () { toast('No pude guardar el PIN (sin conexión)'); });
   });
   $('admPinP').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('admGuardarP').click(); } });
+  $('pedNovedad').addEventListener('click', function () { novedadesAplicar(false, 'pedTxt'); });
   $('admGuardarN').addEventListener('click', function () { novedadesAplicar(false); });
   $('admQuitarN').addEventListener('click', function () { novedadesAplicar(true); });
   $('admGuardarP').addEventListener('click', function () {
@@ -3932,7 +3936,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     Promise.all([hashPin(pin), leerPin('admin'), leerPin('conteo')]).then(function (r) {
       if (r[1] && r[1].h === r[0]) { toast('Tiene que ser distinto al de administrador'); return; }
       if (r[2] && r[2].h === r[0]) { toast('Tiene que ser distinto al de conteo'); return; }
-      return ponerPin('pedidos', r[0]).then(function () { $('admPinP').value = ''; toast('PIN de pedidos guardado'); });
+      return ponerPin('pedidos', r[0]).then(function () { $('admPinP').value = ''; toast('PIN de Modo PC guardado'); });
     }).catch(function () { toast('No pude guardar el PIN (sin conexión)'); });
   });
   (function () {                                   // se abre tocando 5 veces seguidas el texto de arriba, o con Ctrl+Mayús+A
