@@ -429,7 +429,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
       <div id="pedQuien" class="quien" aria-label="Conectados ahora"></div>
       <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button>
-        <button class="btn ancho" id="pedNovedad" type="button">NOVEDADES</button></div>
+        <button class="btn ancho" id="pedNovedad" type="button">Marcar estos libros como NOVEDAD (30 días)</button></div>
     </div>
     <div id="pedCont"></div>
   </section>
@@ -879,7 +879,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v123';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v124';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2920,6 +2920,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       return a - b;
     }).map(function (i) { return items[i]; });
   }
+  var PEDFALTA = false;                              // en el detalle de un pedido: ver solo los que faltan
   function pintarPedidos() {
     var c = $('pedCont'); c.innerHTML = '';
     $('pedNuevo').hidden = !puedePedir() || !!PEDABIERTO;
@@ -2984,8 +2985,15 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     tb2.appendChild(sub);
     cab.appendChild(bt); cab.appendChild(tb2); c.appendChild(cab);
     { var mpd = mapaPedido(p); if (mpd) c.appendChild(mpd); }              // el mapa del depósito, con los módulos a visitar en rojo
+    var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'btn chico'; fb.style.margin = '4px 0 8px';
+    fb.setAttribute('aria-pressed', PEDFALTA ? 'true' : 'false');
+    fb.textContent = PEDFALTA ? '✓ Solo los que faltan · ver todos' : 'Ver solo los que faltan ' + (p.ctl ? 'controlar' : 'buscar');
+    fb.addEventListener('click', function () { PEDFALTA = !PEDFALTA; var y = window.scrollY; pintarPedidos(); window.scrollTo({ top: y }); });
+    c.appendChild(fb);
     var lista = document.createElement('div'); lista.className = 'lista';
-    (p.ctl ? p.items : porRuta(p.items)).forEach(function (it) {                   // los pedidos van por recorrido del depósito; los controles, en su orden
+    var itemsVer = (p.ctl ? p.items : porRuta(p.items)).filter(function (it) { return !PEDFALTA || !(p.hechos && p.hechos[it[0]]); });
+    if (PEDFALTA && !itemsVer.length) { var ne = document.createElement('div'); ne.className = 'nota'; ne.textContent = p.ctl ? 'No falta controlar ninguno.' : 'No falta buscar ninguno: está todo separado.'; lista.appendChild(ne); }
+    itemsVer.forEach(function (it) {                   // los pedidos van por recorrido del depósito; los controles, en su orden
       var k = S ? libroPorCod(it[0]) : null, ok = !!(p.hechos && p.hechos[it[0]]);
       var f = document.createElement('div'); f.className = 'fila ped' + (p.ctl ? (ok ? ' resp' : '') : (ok ? ' hecho' : '')) + (k == null ? ' nohay' : '');
       var ck = document.createElement('button'); ck.type = 'button'; ck.className = 'chk'; ck.setAttribute('role', 'checkbox');
@@ -3519,6 +3527,18 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
         toast('📍 ' + ub + ' guardada · el stock no se tocó'); pintarFicha(); pintarResultados();
         if (!ORDEN.length) cerrarRev(); else pintarRev();
       });
+      var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn chico pri'; ok.textContent = 'OK'; ok.hidden = k == null;
+      ok.title = ok.ariaLabel = 'Confirmar cantidad y ubicación de este libro y sacarlo de la lista';
+      ok.addEventListener('click', function () {
+        if (k == null) return;
+        var delta = cantRev(o, k) - S.d1[k], ubL = o.u != null ? o.u : UBFIJA;
+        registrar(k, delta);
+        if (ubL && norm(ubicDe(k)) !== norm(ubL)) ponerUbic(k, ubL);
+        delete CONTEO[c]; ORDEN = ORDEN.filter(function (y) { return y !== c; }); ULTLIB = null; guardarConteo();
+        toast('✓ ' + (delta ? 'Ajustado ' + (delta > 0 ? '+' : '−') + Math.abs(delta) : 'Coincide') + (ubL ? ' · 📍 ' + ubL : ''));
+        pintarFicha(); pintarResultados(); try { contar(); } catch (e) {}
+        if (!ORDEN.length) cerrarRev(); else pintarRev();
+      });
       function ver() {
         var sis = k == null ? null : S.d1[k], dif = sis == null ? 0 : cantRev(o, k) - sis;
         m.textContent = k == null ? 'ya no está en tu stock' : 'Sistema: ' + sis + (dif ? '' : ' · coincide') + ' · escaneado ×' + o.n + (o.u ? ' · 📍 ' + o.u : '');
@@ -3527,7 +3547,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       }
       i.addEventListener('input', function () { var v = parseInt(i.value, 10); if (!isNaN(v) && v >= 0) { o.ed = Math.min(v, 99999); guardarConteo(); ver(); resumenRev(); } });
       x.addEventListener('click', function () { delete CONTEO[c]; ORDEN = ORDEN.filter(function (y) { return y !== c; }); guardarConteo(); if (!ORDEN.length) cerrarRev(); else pintarRev(); });
-      ver(); f.appendChild(t); f.appendChild(i); f.appendChild(d); f.appendChild(u); f.appendChild(x); l.appendChild(f);
+      ver(); f.appendChild(t); f.appendChild(i); f.appendChild(d); f.appendChild(ok); f.appendChild(u); f.appendChild(x); l.appendChild(f);
     });
     resumenRev();
   }
