@@ -879,7 +879,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v124';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v125';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -977,6 +977,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var d = new Date(t), z = function (n) { return (n < 10 ? '0' : '') + n; };
     return '✓ ' + d.getDate() + '/' + (d.getMonth() + 1) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
   }
+  function botonEscanear() {                          // debajo de los resultados: seguir consultando con la cámara sin subir al buscador
+    if ($('btnScan').hidden) return null;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn pri ancho'; b.style.margin = '14px 0 24px'; b.style.width = '100%';
+    b.setAttribute('aria-label', 'Escanear otro código'); b.title = 'Escanear otro código';
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
+    b.addEventListener('click', abrirScan);
+    return b;
+  }
   function pintarResultados() {
     armarVisto();
     var q = $('q').value.trim();
@@ -999,7 +1007,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var d = document.createElement('div'); d.className = 'vacio';
       var b = document.createElement('b'); b.textContent = 'Sin resultado';
       var p = document.createElement('span'); p.textContent = SOLO_SIN ? 'No queda nada sin contar con este filtro.' : SOLO_CERO ? 'No hay libros con stock con este filtro.' : (FILTRO_EDI || FILTRO_AUT || FILTRO_UBI) ? 'Sin resultados' : 'Probá con menos palabras o con el ISBN.';
-      d.appendChild(b); d.appendChild(p); r.appendChild(d); return;
+      d.appendChild(b); d.appendChild(p); r.appendChild(d); var be0 = botonEscanear(); if (be0) r.appendChild(be0); return;
     }
     var caja = document.createElement('div'); caja.className = 'lista'; caja.setAttribute('role', 'listbox');
     res.slice(PAG * TAM, PAG * TAM + TAM).forEach(function (k) {
@@ -1018,6 +1026,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       caja.appendChild(f);
     });
     r.appendChild(caja);
+    var be = botonEscanear(); if (be) r.appendChild(be);
     if (res.length > TAM) {
       var pager = document.createElement('div'); pager.className = 'pager'; pager.style.marginTop = '10px';
       var ant = document.createElement('button'); ant.type = 'button'; ant.className = 'btn chico'; ant.textContent = '‹ Anterior'; ant.disabled = PAG === 0;
