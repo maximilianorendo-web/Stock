@@ -249,6 +249,10 @@ body.consulta #fDep { pointer-events: none; }
 #barPanel video { flex: 1; min-height: 0; width: 100%; object-fit: cover; }
 #barPanel .barra { padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); color: #fff; display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #111; }
 #barPanel .barra { flex-wrap: wrap; }
+#barFila { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 8px 16px; background: #111; color: #fff; font-weight: 700; font-size: 16px; border-bottom: 1px solid #333; }
+#barFila button { appearance: none; border: 1px solid #555; background: #222; color: #fff; font-size: 20px; width: 56px; height: 44px; border-radius: 10px; }
+#barFila button:disabled { opacity: .35; }
+#barFilaTxt { min-width: 140px; text-align: center; }
 .bmodos { display: flex; gap: 4px; background: #333; border-radius: 10px; padding: 3px; }
 .bmodos button { appearance: none; border: 0; background: transparent; color: #ddd; font: inherit; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 8px; }
 .bmodos button[aria-pressed="true"] { background: #fff; color: #111; }
@@ -521,6 +525,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <video id="barVideo" playsinline muted></video>
   <div id="barAviso">Pasá la cámara despacio, de izquierda a derecha</div>
   <button id="barDisp" type="button" aria-label="Sacar foto"></button>
+  <div id="barFila"><button type="button" id="barPrev" aria-label="Fila anterior">◀</button><span id="barFilaTxt"></span><button type="button" id="barSig" aria-label="Fila siguiente">▶</button></div>
   <div class="barra">
     <div class="bmodos"><button type="button" id="barMFoto" aria-pressed="true">Fotos</button><button type="button" id="barMBar" aria-pressed="false">Barrido</button></div>
     <span id="barCont">0 fotos</span><button class="btn" id="barCancel" type="button">Cancelar</button><button class="btn pri" id="barListo" type="button">Listo</button>
@@ -885,7 +890,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v128';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v129';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1833,6 +1838,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     cerrarUb();
     UBFIJA = v;
     try { localStorage.setItem('ubFija', UBFIJA); } catch (e) {}
+    if (v && $('fotoPanel') && !$('fotoPanel').hidden) $('foU').value = ubCabecera().slice(0, 30);
     pintarBtnUbi(); toast(UBFIJA ? '📍 Contando en: ' + UBFIJA : 'Sin ubicación fija'); pintarResultados();
   }
   function cerrarUb() { if (!$('ubPanel').hidden) { $('ubPanel').hidden = true; UBSEL = -1; UBMISMAS = []; UBMODO = ''; } }
@@ -2330,7 +2336,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       BAR = { fila: fila, stream: s, frames: [], ref: null, cand: null, t0: Date.now(), quieto: 0, sprev: 0, perdido: 0, max: 0, cola: Promise.resolve(),
         cv: document.createElement('canvas'), full: document.createElement('canvas'), cand0: document.createElement('canvas') };
       v.srcObject = s; $('barPanel').hidden = false; v.play(); $('barCont').textContent = '0 fotos'; BAR.modo = '';
-      barModo(modo === 'barrido' ? 'barrido' : 'foto');
+      barModo(modo === 'barrido' ? 'barrido' : 'foto'); barRotulo();
     }).catch(function () { toast('No tengo permiso para usar la cámara'); });
   }
   function barModo(m) {
@@ -2341,6 +2347,27 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (m === 'barrido') { barAviso('Pasá la cámara despacio, de izquierda a derecha'); B.timer = setInterval(barPaso, 140); }
     else barAviso('Tocá el círculo para sacar cada foto', false);
   }
+  /* en la cámara: ◀ ▶ pasan a la fila anterior o siguiente del estante (lo sacado hasta ahí queda en su fila) */
+  function barRotulo() {
+    var B = BAR; if (!B) return;
+    var ins = $('foFilas').querySelectorAll('input'), letra = ins[B.fila] ? ins[B.fila].value.replace(/\s+/g, '').toUpperCase() : '', cab = $('foU').value.replace(/\s+/g, ' ').trim();
+    var u = cab + (cab && letra && /^\d+$/.test(letra) && !/[-\s]$/.test(cab) ? '-' : '') + letra;
+    $('barFilaTxt').textContent = 'Fila ' + (B.fila + 1) + (u ? ' · ' + u : '');
+    $('barPrev').disabled = B.fila <= 0; $('barSig').disabled = B.fila >= FOFILAS - 1;
+  }
+  function barMover(d) {
+    var B = BAR; if (!B) return; var n = B.fila + d;
+    if (n < 0 || n >= FOFILAS) { pitar(false); return; }
+    if (B.modo === 'barrido' && B.cand && B.n) { if (B.cand.s >= 0.25) barGuardar(); }
+    B.cola.then(function () {
+      if (BAR !== B) return;
+      if (B.frames.length) { FOTOSEL[B.fila] = (FOTOSEL[B.fila] || []).concat(B.frames); B.frames = []; }
+      B.n = 0; B.fila = n; FOFILA = n; B.cola = Promise.resolve(); B.ref = null; B.cand = null; B.quieto = 0; B.sprev = 0;
+      $('barCont').textContent = '0 fotos'; barRotulo(); pintarFotoMini(); pitar(true);
+    });
+  }
+  $('barPrev').addEventListener('click', function () { barMover(-1); });
+  $('barSig').addEventListener('click', function () { barMover(1); });
   function barDisparo() {                            // una foto suelta con la cámara de Aleph
     var B = BAR, v = $('barVideo'); if (!B || B.modo !== 'foto' || !v.videoWidth) return;
     var k = Math.min(1, 2400 / Math.max(v.videoWidth, v.videoHeight)), out = document.createElement('canvas');
@@ -2506,6 +2533,10 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }).catch(function () { box.textContent = 'No pude consultar la nube.'; });
   }
   $('foVer').addEventListener('click', function () { if ($('foSub').hidden) verSubidas(); else $('foSub').hidden = true; });
+  function ubCabecera() {                            // la ubicación elegida para usar: de «1B-2-3» queda el estante «1B-2» (las filas son los niveles)
+    var u = limpiarUb(UBFIJA), m = /^(\d?[A-Z])-(\d{1,2})-(\d{1,2})$/.exec(u);
+    return m ? m[1] + '-' + parseInt(m[2], 10) : u;
+  }
   function abrirFoto() {
     if (!nubeOn()) { toast('Primero conectá la nube'); return; }
     var dl = $('foLista'); dl.innerHTML = '';
@@ -2513,6 +2544,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (S) { for (var i = 0; i < S.pos.length && Object.keys(set).length < 300; i++) { var u = ubicDe(i); if (u) set[u] = 1; } }
     Object.keys(set).sort().forEach(function (u) { var o = document.createElement('option'); o.value = u; dl.appendChild(o); });
     FOTOSEL = []; $('foFilas').querySelectorAll('input').forEach(function (x, i) { x.value = FOLETRAS[i] || ''; }); pintarFotoMini(); pintarFotoEstado();
+    if (UBFIJA) $('foU').value = ubCabecera().slice(0, 30);
     $('fotoPanel').hidden = false; $('foU').focus();
   }
   function cerrarFoto() { $('fotoPanel').hidden = true; $('foSub').hidden = true; FOTOSEL.forEach(function (fs) { (fs || []).forEach(function (f) { try { URL.revokeObjectURL(f.url); } catch (e) {} }); }); FOTOSEL = []; }
