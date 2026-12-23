@@ -199,6 +199,12 @@ body.consulta #fDep { pointer-events: none; }
 .ubp { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 800; white-space: nowrap; vertical-align: 1px; }
 .fila.ped .txt { cursor: pointer; }
 .qb { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: 8px; background: var(--panel); border: 2px solid var(--line); color: var(--muted); font-size: 15px; font-weight: 800; white-space: nowrap; vertical-align: 1px; }
+.qb { font-family: inherit; cursor: pointer; }
+.qb.parcial, .qb.varios.parcial { background: #ffb4a8; border-color: #d9534f; color: #5a0f08; }
+.qelegir { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.qelegir span { color: var(--muted); font-weight: 700; }
+.qelegir button { min-width: 48px; min-height: 44px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: inherit; font-size: 18px; font-weight: 800; }
+.qelegir button[aria-pressed="true"] { background: #ffd54a; border-color: #e0a800; color: #3a2a00; }
 .qb.varios { background: #ffd54a; border-color: #e0a800; color: #3a2a00; }
 .fila.ped .d small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; }
 .fila.ped.hecho .t { text-decoration: line-through; color: var(--muted); }
@@ -879,7 +885,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v125';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v128';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -2654,8 +2660,16 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   /* ---- lo que se tilda como «separado» lo ven todos los teléfonos que tienen ese pedido ---- */
   function marcarHecho(p, cod, on) {
     p.hechos = p.hechos || {}; p.ht = p.ht || {}; p.hn = p.hn || {}; p.hp = p.hp || {};
-    if (on) p.hechos[cod] = 1; else delete p.hechos[cod];
+    if (on) p.hechos[cod] = 1; else { delete p.hechos[cod]; if (p.sq) delete p.sq[cod]; }
     p.ht[cod] = Date.now(); p.hn[cod] = on ? (CFG.nombre || '') : ''; p.hp[cod] = 1;
+    p.ackPend = true; guardarPedidos(); subirHechos(); enviarAcks();
+  }
+  /* cuántos ejemplares se separaron de verdad (pidieron 2, había 1): 0 = ninguno, y si son todos se borra la anotación */
+  function setSeparados(p, cod, n, pedidos) {
+    p.sq = p.sq || {}; p.hechos = p.hechos || {}; p.ht = p.ht || {}; p.hn = p.hn || {}; p.hp = p.hp || {};
+    if (n >= pedidos) delete p.sq[cod]; else p.sq[cod] = n;
+    if (n > 0) { p.hechos[cod] = 1; p.hn[cod] = CFG.nombre || ''; } else { delete p.hechos[cod]; delete p.sq[cod]; p.hn[cod] = ''; }
+    p.ht[cod] = Date.now(); p.hp[cod] = 1;
     p.ackPend = true; guardarPedidos(); subirHechos(); enviarAcks();
   }
   /* lista para controlar: cada libro se responde «OK» (están todos), ✗ (pone el stock en 0) */
@@ -2696,7 +2710,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       Object.keys(q.hp).forEach(function (cod) {
         var t = q.ht && q.ht[cod]; if (!t) { delete q.hp[cod]; return; }
         fetch(nubeBase() + '/pedhechos/' + encodeURIComponent(q.id) + '/' + encodeURIComponent(cod) + '.json',
-          { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ h: q.hechos[cod] ? 1 : 0, t: t, n: q.hn[cod] || '', e: (q.he && q.he[cod]) || '' }) })
+          { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ h: q.hechos[cod] ? 1 : 0, t: t, n: q.hn[cod] || '', e: (q.he && q.he[cod]) || '', s: (q.sq && q.sq[cod] != null) ? q.sq[cod] : -1 }) })
           .then(function (r) { if (!r.ok) throw new Error('http'); if (q.ht[cod] === t) { delete q.hp[cod]; guardarPedidos(); } })
           .catch(function () {});
       });
@@ -2728,6 +2742,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
           if (p.hp[cod] || (r.t || 0) <= (p.ht[cod] || 0)) return;       // lo mío más nuevo (o todavía sin subir) manda
           if (r.h) p.hechos[cod] = 1; else delete p.hechos[cod];
           p.he = p.he || {}; if (r.e) p.he[cod] = r.e; else delete p.he[cod];
+          p.sq = p.sq || {}; if (r.s != null && r.s >= 0 && r.h) p.sq[cod] = r.s; else delete p.sq[cod];
           p.ht[cod] = r.t || 0; p.hn[cod] = r.n || '';
           cambio = true; p.ackPend = true; if (PEDABIERTO === p.id) abierto = true;
         });
@@ -2749,6 +2764,15 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   function contarPedidos() {
     var n = PEDIDOS.filter(function (p) { return pedVisible(p) && !p.mio && !p.obs && !pedCerrado(p); }).length;
     $('nPed').textContent = n ? '(' + n + ')' : '';
+  }
+  /* «código<TAB>cantidad» por línea, ordenado por título como en MR: para pegar en la PC */
+  function pedTextoCopiar(q) {
+    var filas = q.items.map(function (x) { var k = S ? libroPorCod(x[0]) : null; return { c: String(x[0]), n: parseInt(x[1], 10) || 1, t: k != null ? String(S.tit[k] || '') : '' }; });
+    filas.sort(function (a, b) {
+      if (!a.t !== !b.t) return a.t ? -1 : 1;                           // los que no están en el stock, al final
+      return (a.t || a.c).localeCompare(b.t || b.c, 'es', { sensitivity: 'base', numeric: true }) || a.c.localeCompare(b.c);
+    });
+    return filas.map(function (f) { return f.c + '\t' + f.n; }).join('\n');
   }
   function pedCompleto(p) { return p.items.length && p.items.every(function (x) { return p.hechos && p.hechos[x[0]]; }); }
   function pedCerrado(p) { return !!(pedCompleto(p) || p.cierre); }          // cerrado: completo, o cerrado a mano aunque falten libros
@@ -2929,6 +2953,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       return a - b;
     }).map(function (i) { return items[i]; });
   }
+  var PEDQ = '';                                     // «pedido|código» del libro que está eligiendo cuántos ejemplares separó
   var PEDFALTA = false;                              // en el detalle de un pedido: ver solo los que faltan
   function pintarPedidos() {
     var c = $('pedCont'); c.innerHTML = '';
@@ -2969,6 +2994,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
           b.addEventListener('keydown', function (e) { e.stopPropagation(); });
           ic.appendChild(b);
         };
+        icono('Copiar códigos y cantidades', '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', function () { copiar(pedTextoCopiar(q), 'códigos y cantidades'); });
         if (nivel() === 'admin' && !q.obs) icono('Cambiar el nombre', '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>', function () { renombrarRapido(q); });
         if (nivel() === 'admin') icono('Borrar el pedido', '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>', function () { borrarPedido(q); });
         if (ic.children.length) f.appendChild(ic);
@@ -2998,7 +3024,9 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     fb.setAttribute('aria-pressed', PEDFALTA ? 'true' : 'false');
     fb.textContent = PEDFALTA ? '✓ Solo los que faltan · ver todos' : 'Ver solo los que faltan ' + (p.ctl ? 'controlar' : 'buscar');
     fb.addEventListener('click', function () { PEDFALTA = !PEDFALTA; var y = window.scrollY; pintarPedidos(); window.scrollTo({ top: y }); });
-    c.appendChild(fb);
+    var fc = document.createElement('button'); fc.type = 'button'; fc.className = 'btn chico'; fc.style.margin = '4px 0 8px 8px'; fc.textContent = 'Copiar códigos';
+    fc.addEventListener('click', function () { copiar(pedTextoCopiar(p), 'códigos y cantidades'); });
+    c.appendChild(fb); c.appendChild(fc);
     var lista = document.createElement('div'); lista.className = 'lista';
     var itemsVer = (p.ctl ? p.items : porRuta(p.items)).filter(function (it) { return !PEDFALTA || !(p.hechos && p.hechos[it[0]]); });
     if (PEDFALTA && !itemsVer.length) { var ne = document.createElement('div'); ne.className = 'nota'; ne.textContent = p.ctl ? 'No falta controlar ninguno.' : 'No falta buscar ninguno: está todo separado.'; lista.appendChild(ne); }
@@ -3013,12 +3041,31 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       var a = document.createElement('div'); a.className = 't';
       var ubp = k != null ? ubicDe(k) : '';
       if (ubp) { var bu = document.createElement('span'); bu.className = 'ubp'; bu.textContent = '📍 ' + ubp; a.appendChild(bu); }     // dónde está, al lado del título
-      if (!p.ctl) { var qb = document.createElement('span'); var qn = parseInt(it[1], 10) || 1; qb.className = 'qb' + (qn > 1 ? ' varios' : ''); qb.textContent = '× ' + qn; qb.setAttribute('aria-label', qn + (qn === 1 ? ' ejemplar' : ' ejemplares')); a.appendChild(qb); }   // cuántos ejemplares: grande y amarillo si es más de uno
+      if (!p.ctl) {
+        var qn = parseInt(it[1], 10) || 1, sqv = (p.sq && p.sq[it[0]] != null && ok) ? p.sq[it[0]] : null, parcial = sqv != null && sqv < qn;
+        var qb = document.createElement(p.obs ? 'span' : 'button'); if (!p.obs) qb.type = 'button';
+        qb.className = 'qb' + (qn > 1 ? ' varios' : '') + (parcial ? ' parcial' : '');
+        qb.textContent = parcial ? sqv + ' de ' + qn : '× ' + qn;
+        qb.setAttribute('aria-label', parcial ? 'Separé ' + sqv + ' de ' + qn + ' ejemplares' : qn + (qn === 1 ? ' ejemplar' : ' ejemplares'));
+        if (!p.obs && qn > 1) qb.addEventListener('click', function (e) { e.stopPropagation(); PEDQ = (PEDQ === p.id + '|' + it[0]) ? '' : p.id + '|' + it[0]; var y = window.scrollY; pintarPedidos(); window.scrollTo({ top: y }); });
+        a.appendChild(qb);
+      }
       a.appendChild(document.createTextNode(k != null ? S.tit[k] : it[0]));
       if (k != null && esNovedad(k)) { var nov = document.createElement('span'); nov.className = 'novedad'; nov.textContent = 'NOVEDAD'; a.appendChild(nov); }
       var m = document.createElement('div'); m.className = 'm';
       m.textContent = (k != null ? S.cod[k] : it[0]) + (k != null ? ' · ' + [S.aut[k], S.edi[k]].filter(Boolean).join(' · ') : ' · no está en tu stock') + (ok && p.hn && p.hn[it[0]] && normNombre(p.hn[it[0]]) !== normNombre(CFG.nombre) ? (p.ctl ? ' · controló ' : ' · separó ') + p.hn[it[0]] : '');
       t.appendChild(a); t.appendChild(m);
+      if (!p.ctl && !p.obs && PEDQ === p.id + '|' + it[0]) {
+        var qq = parseInt(it[1], 10) || 1, cur = (p.sq && p.sq[it[0]] != null && ok) ? p.sq[it[0]] : (ok ? qq : -1);
+        var ch = document.createElement('div'); ch.className = 'qelegir'; ch.setAttribute('role', 'group'); ch.setAttribute('aria-label', '¿Cuántos separaste?');
+        var lb = document.createElement('span'); lb.textContent = 'Separé:'; ch.appendChild(lb);
+        for (var qi = 0; qi <= qq; qi++) (function (n) {
+          var b = document.createElement('button'); b.type = 'button'; b.textContent = String(n); b.setAttribute('aria-pressed', n === cur ? 'true' : 'false');
+          b.addEventListener('click', function (e) { e.stopPropagation(); setSeparados(p, it[0], n, qq); PEDQ = ''; var y = window.scrollY; pintarPedidos(); window.scrollTo({ top: y }); });
+          ch.appendChild(b);
+        })(qi);
+        t.appendChild(ch);
+      }
       var dc2 = difControl(p, it); if (dc2) { var dv2 = document.createElement('div'); dv2.className = 'dif' + (dc2.d > 0 ? ' falta' : ''); dv2.textContent = dc2.txt; t.appendChild(dv2); }
       if (p.ctl) {
         var es = document.createElement('div'); es.className = 'estados'; es.setAttribute('role', 'group'); es.setAttribute('aria-label', 'Resultado del control');
@@ -3209,14 +3256,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       nuevos.forEach(function (id) { var a = ac[id]; if (a && Object.keys(a).some(function (k) { return a[k] && a[k].cerrado; })) cerr[id] = 1; });
       ids.forEach(function (id) {
         var m = d[id] || {};
-        if (cerr[id]) { MSGV[id] = 1; return; }
-        if (m.pedido && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
-        if (m.pedido && ((!m.para && nivel() !== 'consulta') || m.para === yo)) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
+        if (cerr[id]) { if (adm && m.pedido && agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); MSGV[id] = 1; return; }       // el administrador ve también los ya cerrados
+        if (m.pedido && !m.web && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
+        if (m.pedido && ((!m.para && nivel() !== 'consulta') || m.para === yo || (m.web && (nivel() === 'admin' || nivel() === 'pedidos')))) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
         if (m.pedido && m.ren) PEDIDOS.forEach(function (q) { if (q.id === id && (m.ren || 0) > (q.ren || 0) && String(m.cliente || '') !== q.cliente) { q.cliente = String(m.cliente || '').slice(0, 80); q.ren = m.ren; guardarPedidos(); if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos(); } });
         if (MSGV[id]) return;
         MSGV[id] = 1;
         if (!MSGINI) return;                        // la primera vez no se muestran los viejos
-        var esMio = (!m.para && nivel() !== 'consulta') || m.para === yo, veAdmin = adm && !!m.pedido && !esMio;
+        var esMio = (!m.para && nivel() !== 'consulta') || m.para === yo || (!!m.web && (nivel() === 'admin' || nivel() === 'pedidos')), veAdmin = adm && !!m.pedido && !esMio;
         if (m.aAdmin) { if (!adm) return; } else if (!esMio && !veAdmin) return;
         if (m.texto) { m.id = id; if (m.pedido && !veAdmin) agregarPedido(m, false); if (veAdmin) m.veAdmin = 1; MSGQ.push(m); }
       });
