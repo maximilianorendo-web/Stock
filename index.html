@@ -644,6 +644,10 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <div class="panel-in">
     <div id="tapaTit" class="aviso"></div>
     <div id="tapaCaja" class="tapa-caja"><img id="tapaImg" alt="Tapa del libro" referrerpolicy="no-referrer" hidden><div id="tapaMsg" class="nota">Buscando en la tienda…</div></div>
+    <div class="acciones">
+      <button class="btn pri" id="tapaCopiar" type="button">Copiar imagen y PVP</button>
+      <button class="btn" id="tapaComp" type="button" hidden>Compartir</button>
+    </div>
     <button class="btn" id="tapaCerrar" type="button">Cerrar</button>
   </div>
 </div>
@@ -890,7 +894,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v129';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v130';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1675,6 +1679,40 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     try { localStorage.setItem('tapaAuto', TAPAAUTO ? '1' : '0'); } catch (e) {}
     pintarMini();
   });
+  /* copiar la tapa + el PVP (para pegar en WhatsApp) o compartirlas con el menú del teléfono */
+  function tapaPvpTxt() { var k = tapaSel; if (k < 0 || !S || !S.pvp[k]) return ''; var n = S.pvp[k]; return 'PVP $' + n.toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function tapaBlobPng() {                                         // la imagen que se ve, como PNG (el portapapeles solo acepta PNG); falla si la tienda no deja leerla
+    var img = $('tapaImg'); if (img.hidden || !img.src) return Promise.reject(new Error('sin imagen'));
+    return fetch(img.src).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).then(function (b) {
+      if (b.type === 'image/png') return b;
+      return createImageBitmap(b).then(function (bm) {
+        var c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
+        return new Promise(function (ok, no) { c.toBlob(function (x) { if (x) ok(x); else no(new Error('png')); }, 'image/png'); });
+      });
+    });
+  }
+  function tapaCopiar() {
+    var txt = tapaPvpTxt(), btn = $('tapaCopiar');
+    function soloTexto(msg) { if (txt) copiar(txt, 'el PVP'); toast(msg); }
+    if (!(navigator.clipboard && window.ClipboardItem)) { soloTexto('Este navegador no copia imágenes: copié solo el PVP'); return; }
+    btn.disabled = true;
+    tapaBlobPng().then(function (png) {
+      var item = {}; item['image/png'] = png; if (txt) item['text/plain'] = new Blob([txt], { type: 'text/plain' });
+      return navigator.clipboard.write([new window.ClipboardItem(item)]).then(function () { toast('✓ Copiada la imagen' + (txt ? ' y el ' + txt : '')); });
+    }).catch(function () { soloTexto('No pude copiar la imagen (la tienda no me deja leerla). Probá «Compartir»' + (txt ? '; copié el PVP' : '')); })
+      .then(function () { btn.disabled = false; });
+  }
+  function tapaCompartir() {
+    var txt = tapaPvpTxt();
+    tapaBlobPng().then(function (png) {
+      var f = new File([png], 'tapa.png', { type: 'image/png' });
+      if (navigator.canShare && !navigator.canShare({ files: [f] })) throw new Error('nofiles');
+      return navigator.share({ files: [f], text: txt });
+    }).catch(function (e) { if (e && e.name === 'AbortError') return; toast('No pude compartir la imagen'); });
+  }
+  $('tapaCopiar').addEventListener('click', tapaCopiar);
+  $('tapaComp').addEventListener('click', tapaCompartir);
+  if (navigator.share) $('tapaComp').hidden = false; else $('tapaCopiar').classList.add('ancho');
   function cerrarTapa() { tapaSel = -1; $('tapaPanel').hidden = true; }
   $('fTapa').addEventListener('click', abrirTapa);
   $('tapaCerrar').addEventListener('click', cerrarTapa);
