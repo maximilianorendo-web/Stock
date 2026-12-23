@@ -891,7 +891,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v133';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v134';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1551,7 +1551,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     tapaSel = k;
     $('tapaTit').textContent = S.tit[k];
     var img = $('tapaImg'), msg = $('tapaMsg');
-    img.hidden = true; img.removeAttribute('src'); msg.hidden = false; msg.textContent = 'Buscando la tapa…';
+    TAPAPNGP = null; img.hidden = true; img.removeAttribute('src'); msg.hidden = false; msg.textContent = 'Buscando la tapa…';
     $('tapaPanel').hidden = false;
     (TAPADIR ? tapaLocal(k, 'tapaImg') : Promise.resolve(null)).then(function (u) {
       if (tapaSel !== k) return;
@@ -1687,8 +1687,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var img = $('tapaImg'); if (img.hidden || !img.src) return Promise.reject(new Error('sin imagen'));
     var src = img.src;
     return fetch(src).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).catch(function () {
-      if (!/^https?:/i.test(src)) throw new Error('no se puede leer');
-      return fetch('https://images.weserv.nl/?output=png&url=' + encodeURIComponent(src.replace(/^https?:\/\//i, ''))).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); });
+      if (!/^https?:/i.test(src)) throw new Error('no se puede leer la imagen');
+      return fetch('https://images.weserv.nl/?output=png&url=' + encodeURIComponent(src.replace(/^https?:\/\//i, ''))).then(function (r) { if (!r.ok) throw new Error('el intermediario respondió ' + r.status); return r.blob(); }, function () { throw new Error('ni la tienda ni el intermediario entregan la imagen'); });
     });
   }
   function tapaBlobPng() {                                         // PNG con el PVP en una franja blanca abajo
@@ -1701,11 +1701,15 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       return new Promise(function (ok, no) { c.toBlob(function (x) { if (x) ok(x); else no(new Error('png')); }, 'image/png'); });
     });
   }
+  /* la imagen se prepara apenas se ve la tapa: así al tocar el botón se comparte enseguida (el teléfono pide que el gesto sea reciente) */
+  var TAPAPNGP = null;
+  $('tapaImg').addEventListener('load', function () { TAPAPNGP = tapaBlobPng(); TAPAPNGP.catch(function () {}); });
+  $('tapaImg').addEventListener('error', function () { TAPAPNGP = null; });
   function tapaAccion() {
     var txt = tapaPvpTxt(), btn = $('tapaCopiar');
     btn.disabled = true;
     function fin() { btn.disabled = false; }
-    tapaBlobPng().then(function (png) {
+    (TAPAPNGP || tapaBlobPng()).then(function (png) {
       if (TAPA_TEL) {
         var f = new File([png], 'tapa.png', { type: 'image/png' });
         if (navigator.canShare && !navigator.canShare({ files: [f] })) throw new Error('nofiles');
@@ -1716,7 +1720,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }).catch(function (e) {
       if (e && e.name === 'AbortError') return;
       if (txt) copiar(txt, 'el PVP');
-      toast('No pude ' + (TAPA_TEL ? 'compartir' : 'copiar') + ' la imagen' + (txt ? '; copié solo el PVP' : ''));
+      TAPAPNGP = null;
+      toast('No pude ' + (TAPA_TEL ? 'compartir' : 'copiar') + ' la imagen (' + String((e && (e.message || e.name)) || 'error').slice(0, 70) + ')' + (txt ? '; copié solo el PVP' : ''));
     }).then(fin, fin);
   }
   $('tapaCopiar').addEventListener('click', tapaAccion);
