@@ -644,10 +644,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <div class="panel-in">
     <div id="tapaTit" class="aviso"></div>
     <div id="tapaCaja" class="tapa-caja"><img id="tapaImg" alt="Tapa del libro" referrerpolicy="no-referrer" hidden><div id="tapaMsg" class="nota">Buscando en la tienda…</div></div>
-    <div class="acciones">
-      <button class="btn pri" id="tapaCopiar" type="button">Copiar imagen y PVP</button>
-      <button class="btn" id="tapaComp" type="button" hidden>Compartir</button>
-    </div>
+    <button class="btn pri ancho" id="tapaCopiar" type="button"></button>
     <button class="btn" id="tapaCerrar" type="button">Cerrar</button>
   </div>
 </div>
@@ -894,7 +891,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v130';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v131';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1679,40 +1676,50 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     try { localStorage.setItem('tapaAuto', TAPAAUTO ? '1' : '0'); } catch (e) {}
     pintarMini();
   });
-  /* copiar la tapa + el PVP (para pegar en WhatsApp) o compartirlas con el menú del teléfono */
+  /* la tapa con el PVP escrito abajo, en una sola imagen (así WhatsApp los manda juntos). PC: botón copiar. Teléfono: botón compartir. */
+  var IC_COPIAR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+  var IC_COMP = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>';
+  var TAPA_TEL = !!(navigator.share && window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  $('tapaCopiar').innerHTML = TAPA_TEL ? IC_COMP : IC_COPIAR;
+  $('tapaCopiar').setAttribute('aria-label', TAPA_TEL ? 'Compartir la tapa y el PVP' : 'Copiar la tapa y el PVP'); $('tapaCopiar').title = TAPA_TEL ? 'Compartir (tapa y PVP)' : 'Copiar (tapa y PVP)';
   function tapaPvpTxt() { var k = tapaSel; if (k < 0 || !S || !S.pvp[k]) return ''; var n = S.pvp[k]; return 'PVP $' + n.toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
-  function tapaBlobPng() {                                         // la imagen que se ve, como PNG (el portapapeles solo acepta PNG); falla si la tienda no deja leerla
+  function tapaBlobCrudo() {                                       // la imagen que se ve; si la tienda no deja leerla directo, se pide por un intermediario que sí
     var img = $('tapaImg'); if (img.hidden || !img.src) return Promise.reject(new Error('sin imagen'));
-    return fetch(img.src).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).then(function (b) {
-      if (b.type === 'image/png') return b;
-      return createImageBitmap(b).then(function (bm) {
-        var c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
-        return new Promise(function (ok, no) { c.toBlob(function (x) { if (x) ok(x); else no(new Error('png')); }, 'image/png'); });
-      });
+    var src = img.src;
+    return fetch(src).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).catch(function () {
+      if (!/^https?:/i.test(src)) throw new Error('no se puede leer');
+      return fetch('https://images.weserv.nl/?output=png&url=' + encodeURIComponent(src.replace(/^https?:\/\//i, ''))).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); });
     });
   }
-  function tapaCopiar() {
-    var txt = tapaPvpTxt(), btn = $('tapaCopiar');
-    function soloTexto(msg) { if (txt) copiar(txt, 'el PVP'); toast(msg); }
-    if (!(navigator.clipboard && window.ClipboardItem)) { soloTexto('Este navegador no copia imágenes: copié solo el PVP'); return; }
-    btn.disabled = true;
-    tapaBlobPng().then(function (png) {
-      var item = {}; item['image/png'] = png; if (txt) item['text/plain'] = new Blob([txt], { type: 'text/plain' });
-      return navigator.clipboard.write([new window.ClipboardItem(item)]).then(function () { toast('✓ Copiada la imagen' + (txt ? ' y el ' + txt : '')); });
-    }).catch(function () { soloTexto('No pude copiar la imagen (la tienda no me deja leerla). Probá «Compartir»' + (txt ? '; copié el PVP' : '')); })
-      .then(function () { btn.disabled = false; });
-  }
-  function tapaCompartir() {
+  function tapaBlobPng() {                                         // PNG con el PVP en una franja blanca abajo
     var txt = tapaPvpTxt();
-    tapaBlobPng().then(function (png) {
-      var f = new File([png], 'tapa.png', { type: 'image/png' });
-      if (navigator.canShare && !navigator.canShare({ files: [f] })) throw new Error('nofiles');
-      return navigator.share({ files: [f], text: txt });
-    }).catch(function (e) { if (e && e.name === 'AbortError') return; toast('No pude compartir la imagen'); });
+    return tapaBlobCrudo().then(function (b) { return createImageBitmap(b); }).then(function (bm) {
+      var w = bm.width, h = bm.height, banda = txt ? Math.round(w * 0.17) : 0, c = document.createElement('canvas'), g;
+      c.width = w; c.height = h + banda; g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0);
+      if (txt) { g.fillStyle = '#111'; g.font = '700 ' + Math.round(banda * 0.58) + 'px system-ui, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h + banda / 2); }
+      return new Promise(function (ok, no) { c.toBlob(function (x) { if (x) ok(x); else no(new Error('png')); }, 'image/png'); });
+    });
   }
-  $('tapaCopiar').addEventListener('click', tapaCopiar);
-  $('tapaComp').addEventListener('click', tapaCompartir);
-  if (navigator.share) $('tapaComp').hidden = false; else $('tapaCopiar').classList.add('ancho');
+  function tapaAccion() {
+    var txt = tapaPvpTxt(), btn = $('tapaCopiar');
+    btn.disabled = true;
+    function fin() { btn.disabled = false; }
+    tapaBlobPng().then(function (png) {
+      if (TAPA_TEL) {
+        var f = new File([png], 'tapa.png', { type: 'image/png' });
+        if (navigator.canShare && !navigator.canShare({ files: [f] })) throw new Error('nofiles');
+        return navigator.share({ files: [f], text: txt });
+      }
+      if (!(navigator.clipboard && window.ClipboardItem)) throw new Error('noclip');
+      return navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]).then(function () { toast('✓ Copiada la tapa' + (txt ? ' con el ' + txt : '')); });
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      if (txt) copiar(txt, 'el PVP');
+      toast('No pude ' + (TAPA_TEL ? 'compartir' : 'copiar') + ' la imagen' + (txt ? '; copié solo el PVP' : ''));
+    }).then(fin, fin);
+  }
+  $('tapaCopiar').addEventListener('click', tapaAccion);
   function cerrarTapa() { tapaSel = -1; $('tapaPanel').hidden = true; }
   $('fTapa').addEventListener('click', abrirTapa);
   $('tapaCerrar').addEventListener('click', cerrarTapa);
@@ -3326,14 +3333,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
       nuevos.forEach(function (id) { var a = ac[id]; if (a && Object.keys(a).some(function (k) { return a[k] && a[k].cerrado; })) cerr[id] = 1; });
       ids.forEach(function (id) {
         var m = d[id] || {};
-        if (cerr[id]) { if (adm && m.pedido && agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); MSGV[id] = 1; return; }       // el administrador ve también los ya cerrados
+        if (cerr[id]) { if (adm && m.pedido && !m.web && agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); MSGV[id] = 1; return; }       // el administrador ve también los ya cerrados
         if (m.pedido && !m.web && m.para && m.para !== yo && nivel() === 'admin') { m.id = id; if (agregarPedido(m, 'obs') && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }
-        if (m.pedido && ((!m.para && nivel() !== 'consulta') || m.para === yo || (m.web && (nivel() === 'admin' || nivel() === 'pedidos')))) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
+        if (m.pedido && ((!m.para && nivel() !== 'consulta') || m.para === yo || (m.web && nivel() === 'pedidos'))) { m.id = id; if (agregarPedido(m, false) && $('vistaPedidos') && !$('vistaPedidos').hidden && !PEDABIERTO) pintarPedidos(); }   // los pedidos se guardan aunque el aviso ya se haya visto
         if (m.pedido && m.ren) PEDIDOS.forEach(function (q) { if (q.id === id && (m.ren || 0) > (q.ren || 0) && String(m.cliente || '') !== q.cliente) { q.cliente = String(m.cliente || '').slice(0, 80); q.ren = m.ren; guardarPedidos(); if ($('vistaPedidos') && !$('vistaPedidos').hidden) pintarPedidos(); } });
         if (MSGV[id]) return;
         MSGV[id] = 1;
         if (!MSGINI) return;                        // la primera vez no se muestran los viejos
-        var esMio = (!m.para && nivel() !== 'consulta') || m.para === yo || (!!m.web && (nivel() === 'admin' || nivel() === 'pedidos')), veAdmin = adm && !!m.pedido && !esMio;
+        var esMio = (!m.para && nivel() !== 'consulta') || m.para === yo || (!!m.web && nivel() === 'pedidos'), veAdmin = adm && !!m.pedido && !esMio && !m.web;
         if (m.aAdmin) { if (!adm) return; } else if (!esMio && !veAdmin) return;
         if (m.texto) { m.id = id; if (m.pedido && !veAdmin) agregarPedido(m, false); if (veAdmin) m.veAdmin = 1; MSGQ.push(m); }
       });
