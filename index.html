@@ -258,6 +258,7 @@ body.consulta #fDep { pointer-events: none; }
 .bmodos button[aria-pressed="true"] { background: #fff; color: #111; }
 #barDisp { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.35); }
 #barDisp:active { background: rgba(255,255,255,.8); }
+#barAviso:empty, .nota:empty { display: none; }
 #barAviso { position: absolute; top: 12px; left: 12px; right: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.65); color: #fff; font-size: 15px; text-align: center; }
 #barAviso.mal { background: rgba(190,40,40,.85); }
 #scan video { flex: 1; min-height: 0; width: 100%; object-fit: cover; }
@@ -436,7 +437,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <label class="campoc">Cliente<input id="pedCli" type="text" autocomplete="off" placeholder="Nombre del cliente"></label>
       <label class="campoc">Código y cantidad, uno por línea
         <textarea id="pedTxt" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789501293982 2&#10;9788426481955 1&#10;o pegá: TÍTULO (#9789501293982) 2 $36.000"></textarea></label>
-      <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
+      <label class="campoc">Para<input id="pedPara" type="text" autocomplete="off" placeholder="Todos"></label>
       <div id="pedQuien" class="quien" aria-label="Conectados ahora"></div>
       <div class="acciones"><button class="btn pri ancho" id="pedEnviar" type="button">Enviar pedido</button>
         <button class="btn ancho" id="pedNovedad" type="button">NOVEDAD</button></div>
@@ -536,7 +537,7 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
   <div class="panel-in">
     <div class="aviso" id="sobreTit">Mensaje al administrador</div>
     <div id="sobrePara" hidden>
-      <label class="campoc">Para (vacío = todos; varios separados por coma)<input id="sobreParaTxt" type="text" autocomplete="off" placeholder="Todos"></label>
+      <label class="campoc">Para<input id="sobreParaTxt" type="text" autocomplete="off" placeholder="Todos"></label>
       <div class="quien" id="sobreQuien" aria-label="Conectados ahora"></div>
     </div>
     <label class="campoc">Qué querés decirle<textarea id="sobreTxt" rows="5" maxlength="500" placeholder="Escribí acá…" style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit"></textarea></label>
@@ -564,17 +565,13 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <button class="btn" id="admCerrar" type="button">Cerrar</button>
     </div>
     <div id="admCont" class="wrap" style="gap:8px;margin-top:14px" hidden>
-      <div class="nota">PIN de conteo: es el que les das a quienes cuentan. Con ese PIN el teléfono pasa a modo conteo.</div>
       <label class="campoc">PIN de conteo<input id="admPinC" type="text" class="pin" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" maxlength="12"></label>
       <button class="btn" id="admGuardarC" type="button">Guardar PIN de conteo</button>
-      <div class="nota" style="margin-top:10px">PIN de Modo PC: con ese PIN el teléfono consulta y además arma y manda pedidos y marca novedades (no cuenta).</div>
       <label class="campoc">PIN de Modo PC<input id="admPinP" type="text" class="pin" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" maxlength="12"></label>
       <button class="btn" id="admGuardarP" type="button">Guardar PIN de Modo PC</button>
-      <div class="nota" style="margin-top:10px">Novedades: pegá una lista de códigos (uno por línea o separados por espacios). Quedan con la etiqueta NOVEDAD durante 30 días y se borra sola.</div>
       <label class="campoc">Códigos<textarea id="admNov" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="9789504998860&#10;9789877353785"></textarea></label>
       <button class="btn" id="admGuardarN" type="button">Marcar como NOVEDAD (30 días)</button>
       <button class="btn" id="admQuitarN" type="button">Quitar la etiqueta a estos</button>
-      <div class="nota" style="margin-top:10px">Conectados (últimas 24 h). «Echar» desconecta ese dispositivo de la nube: para volver tiene que escribir la clave de nuevo.</div>
       <div id="admQuien" class="wrap" style="gap:6px"></div>
     </div>
   </div>
@@ -613,7 +610,6 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
     <div id="mpLey" class="nota" style="color:#d92d20;font-weight:700" hidden></div>
     <div id="mpMapa" class="mapa"></div>
     <div id="mpOtros" class="nota"></div>
-    <div id="mpAyuda" class="nota">Azul: módulo con libros ubicados (el número es la cantidad de libros). Tocá un módulo para ver sus niveles y libros · Enter en el cuadro abre el módulo · Esc cierra</div>
     <button class="btn" id="mpCerrar" type="button">Cerrar</button>
   </div>
 </div>
@@ -624,7 +620,6 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
       <label class="campoc">Buscar estante<input id="ueQ" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ej.: LUMEN o A-9"></label>
       <div id="ueRes" class="nota"></div>
       <div id="ueLista" class="lista" style="max-height:58vh;overflow-y:auto"></div>
-      <div class="nota">↑ ↓ elegir · Enter abre el estante y sus libros · Esc cierra</div>
     </div>
     <div id="ueVistaD" class="wrap" style="gap:10px" hidden>
       <div id="ueNom" class="aviso"></div>
@@ -634,7 +629,6 @@ button.num { appearance: none; border: 0; border-bottom: 2px dotted var(--line);
         <button class="btn pri ancho" id="ueOk" type="button">Renombrar</button>
       </div>
       <div id="ueLibros" class="lista" style="max-height:50vh;overflow-y:auto"></div>
-      <div class="nota">Tocá un libro para abrir su ficha · Enter renombra · Esc vuelve a la lista</div>
       <button class="btn" id="ueVolver" type="button">← Todos los estantes</button>
     </div>
     <button class="btn" id="ueCerrar" type="button">Cerrar</button>
@@ -891,7 +885,7 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     var e = $('toast'); e.textContent = t; e.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, 2600);
   }
-  var VERSION = 'v134';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
+  var VERSION = 'v136';                                   // igual al número de la caché de sw.js: se ve arriba para saber qué versión corre
   function estado() {
     var e = $('estado');
     var sub = MOV.filter(function (m) { return !m.subido && !m.ajeno; }).length;
@@ -1686,10 +1680,16 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
   function tapaBlobCrudo() {                                       // la imagen que se ve; si la tienda no deja leerla directo, se pide por un intermediario que sí
     var img = $('tapaImg'); if (img.hidden || !img.src) return Promise.reject(new Error('sin imagen'));
     var src = img.src;
-    return fetch(src).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); }).catch(function () {
-      if (!/^https?:/i.test(src)) throw new Error('no se puede leer la imagen');
-      return fetch('https://images.weserv.nl/?output=png&url=' + encodeURIComponent(src.replace(/^https?:\/\//i, ''))).then(function (r) { if (!r.ok) throw new Error('el intermediario respondió ' + r.status); return r.blob(); }, function () { throw new Error('ni la tienda ni el intermediario entregan la imagen'); });
-    });
+    var u = encodeURIComponent(src);
+    var vias = [src, 'https://wsrv.nl/?output=png&url=' + u, 'https://images.weserv.nl/?output=png&url=' + u, 'https://corsproxy.io/?url=' + u];   // directo, y después intermediarios públicos
+    var i = 0, ult = '';
+    function sig() {
+      if (i >= vias.length) return Promise.reject(new Error('no pude bajar la imagen' + (ult ? ' (' + ult + ')' : '')));
+      var v = vias[i++];
+      if (v !== src && !/^https?:/i.test(src)) return Promise.reject(new Error('no se puede leer la imagen'));
+      return fetch(v).then(function (r) { if (!r.ok) { ult = 'error ' + r.status; return sig(); } return r.blob().then(function (b) { return /^image\//.test(b.type) ? b : (ult = 'no es una imagen', sig()); }); }, function () { ult = 'sin acceso'; return sig(); });
+    }
+    return sig();
   }
   function tapaBlobPng() {                                         // PNG con el PVP en una franja blanca abajo
     var txt = tapaPvpTxt();
@@ -1867,19 +1867,17 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     $('ubTit').textContent = 'Ubicación de “' + S.tit[sel] + '”';
     UBSEGF.poner(actual);
     var otros = UBMISMAS.length - (UBMISMAS.indexOf(sel) >= 0 ? 1 : 0);
-    $('ubNota').textContent = actual ? (UBMISMAS.length + (UBMISMAS.length === 1 ? ' libro está' : ' libros están') + ' en «' + actual + '»' + (otros > 0 ? ' (este y ' + otros + ' más).' : '.')) : 'Este libro todavía no tiene ubicación. Dejarla vacía la borra.';
+    $('ubNota').textContent = actual ? (UBMISMAS.length + (UBMISMAS.length === 1 ? ' libro está' : ' libros están') + ' en «' + actual + '»' + (otros > 0 ? ' (este y ' + otros + ' más).' : '.')) : '';
     var adm = nivel() === 'admin' && UBMISMAS.length > 1;
     $('ubTodos').hidden = !adm; $('ubTodos').textContent = 'Todo el estante (' + UBMISMAS.length + ')';
-    $('ubAyuda').textContent = adm ? 'Enter: solo este libro · Ctrl+Enter: renombra todo el estante, los ' + UBMISMAS.length + ' libros · Esc cancela' : 'Enter guarda · Esc cancela';
     $('ubPanel').hidden = false; UBSEGF.foco();
   }
   function abrirUbFija() {                                       // «contando en…»: el mismo panel, con las tres casillas
     UBMODO = 'fija'; UBSEL = -1; UBMISMAS = [];
     $('ubTit').textContent = '¿En qué ubicación estás contando?';
     UBSEGF.poner(UBFIJA);
-    $('ubNota').textContent = 'Se les pone a todos los libros que cuentes. Vacía: se deja de usar.';
+    $('ubNota').textContent = '';
     $('ubTodos').hidden = true; $('ubUno').textContent = 'Usar';
-    $('ubAyuda').textContent = 'Enter usa · Esc cancela';
     $('ubPanel').hidden = false; UBSEGF.foco();
   }
   function guardarUbFija() {
@@ -2170,15 +2168,14 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }
     var ley = $('mpLey'); if (ley) { ley.hidden = !MP.res; ley.textContent = MP.res ? 'En rojo: ' + (sel >= 0 ? ubicDe(sel) : MP.res) + ' (módulo ' + MP.res.replace(/^\d(?=[A-Z])/, '') + ')' : ''; }
     var n = Object.keys(c.otros.nombres).length;
-    var o = $('mpOtros'); o.innerHTML = ''; o.hidden = !(n && adm); $('mpAyuda').hidden = !adm;
+    var o = $('mpOtros'); o.innerHTML = ''; o.hidden = !(n && adm); 
     if (n && adm) {
       o.appendChild(document.createTextNode(c.otros.libros + ' libros están en ' + n + (n === 1 ? ' ubicación' : ' ubicaciones') + ' que no siguen el esquema (nombres provisorios u otros). '));
       var v = document.createElement('button'); v.type = 'button'; v.className = 'btn chico'; v.textContent = 'Verlas';
       v.addEventListener('click', function () { cerrarMp(); ueAbrir('-', true); });
       o.appendChild(v);
     }
-    if (!MP.ayudaTxt) MP.ayudaTxt = $('mpAyuda').textContent; else if (!MP.elegir) $('mpAyuda').textContent = MP.ayudaTxt;
-    if (MP.elegir) { $('mpOtros').hidden = true; $('mpAyuda').hidden = false; $('mpAyuda').textContent = 'Tocá el módulo donde estás: se completan las dos primeras casillas y seguís con el nivel · Esc cierra'; }
+    if (MP.elegir) { $('mpOtros').hidden = true; }
     $('mpIr').value = ''; $('mpPanel').hidden = false; enfocarSiTeclado($('mpIr'));
   }
   function mpAbrirModulo(id) {
@@ -2394,8 +2391,8 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     B.modo = m; clearInterval(B.timer); B.timer = 0;
     $('barMFoto').setAttribute('aria-pressed', m === 'foto'); $('barMBar').setAttribute('aria-pressed', m === 'barrido'); $('barDisp').hidden = m !== 'foto';
     B.ref = null; B.cand = null; B.ant = null; B.quieto = 0; B.sprev = 0; B.perdido = 0; B.rapido = 0; B.t0 = Date.now();
-    if (m === 'barrido') { barAviso('Pasá la cámara despacio, de izquierda a derecha'); B.timer = setInterval(barPaso, 140); }
-    else barAviso('Tocá el círculo para sacar cada foto', false);
+    if (m === 'barrido') { barAviso(''); B.timer = setInterval(barPaso, 140); }
+    else barAviso('');
   }
   /* en la cámara: ◀ ▶ pasan a la fila anterior o siguiente del estante (lo sacado hasta ahí queda en su fila) */
   function barRotulo() {
@@ -2999,10 +2996,6 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     }
     function tocar(id) { PEDMAP.mod = PEDMAP.mod === id ? '' : id; mpDibujar(mapa, dep, info, tocar); mostrar(); }
     mpDibujar(mapa, dep, info, tocar);
-    var nota = document.createElement('div'); nota.className = 'nota'; nota.style.marginTop = '6px';
-    nota.textContent = p.ctl ? 'Rojo: módulos con libros por controlar (el número es cuántos) · Azul con ✓: ya controlados · Tocá un módulo para ver los libros'
-      : 'Rojo: módulos con libros por buscar (el número es cuántos) · Azul con ✓: ya separados · Tocá un módulo para ver los libros';
-    w.appendChild(nota);
     if (fuera.length) {
       var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'sin'; fb.style.marginTop = '6px';
       fb.textContent = 'Sin lugar en el mapa · ' + fueraPend + ' por ' + (p.ctl ? 'controlar' : 'buscar') + (fuera.length > fueraPend ? ' (' + fuera.length + ' en total)' : '');
@@ -3945,6 +3938,11 @@ if("serviceWorker" in navigator)window.addEventListener("load",function(){naviga
     if (pend) { toast('Primero confirmá con Ok o dejá el cambio en cero'); return; }
     $('q').value = ''; limpiarFiltros(); nuevaBusqueda();
   }
+  document.addEventListener('keydown', function (e) {           // Ctrl+K desde Pedidos (o cualquier pestaña): pasa a Buscar y deja el cursor en el cuadro
+    if (!(e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'k' || e.key === 'K')) || !$('vistaBuscar').hidden) return;
+    if (!$('scan').hidden || !$('barPanel').hidden || !$('fotoPanel').hidden) return;
+    e.preventDefault(); pestana('buscar'); enfocarBuscar();
+  });
   function enfocarBuscar() { setTimeout(function () { var q = $('q'); q.focus(); q.select(); }, 0); }   // después del evento: así la tecla no se escribe en el cuadro
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.altKey || e.metaKey) return;
